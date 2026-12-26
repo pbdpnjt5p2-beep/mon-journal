@@ -348,6 +348,7 @@ document.querySelectorAll('[data-tab]').forEach(button => {
 /* PHOTOS */
 
 function fileToData(file) {
+
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
 
@@ -783,7 +784,7 @@ function renderExtras() {
   }
 }
 
-/* REMINDERS */
+ /* REMINDERS */
 
 bind('#reminder-form', 'submit', async event => {
   event.preventDefault();
@@ -1051,7 +1052,6 @@ function renderFinance() {
         data.transactions = data.transactions.filter(t => t.id !== button.dataset.deleteTransaction);
         await save();
         renderFinance();
-
       };
     });
   }
@@ -1200,27 +1200,241 @@ function renderTrips() {
 
 /* PHOTO MEMORIES GALLERY */
 
+/* Створення альбомів */
+
+bind('#gallery-album-form', 'submit', async event => {
+  event.preventDefault();
+
+  const input = $('#gallery-album-name');
+  const name = input?.value.trim();
+  if (!name) return;
+
+  const exists = data.galleryAlbums.some(
+    album => album.name.toLowerCase() === name.toLowerCase()
+  );
+
+  if (exists) {
+    alert('Альбом із такою назвою вже існує.');
+    return;
+  }
+
+  data.galleryAlbums.push({
+    id: uid(),
+    name,
+    created: today()
+  });
+
+  input.value = '';
+  await save();
+  renderMemories();
+});
+
+bind('#gallery-filter', 'change', renderMemories);
+bind('#gallery-sort', 'change', renderMemories);
+
+bind('#gallery-viewer-close', 'click', () => {
+  const viewer = $('#gallery-viewer');
+  if (viewer?.open) viewer.close();
+});
+
+function getGalleryPhotos() {
+  const photos = [];
+
+  data.entries.forEach(entry => {
+    (entry.photos || []).forEach((photo, index) => {
+      const id = `${entry.id}__${index}`;
+      const meta = data.galleryPhotoMeta[id] || {};
+
+      photos.push({
+        id,
+        photo,
+        entryId: entry.id,
+        date: entry.date || '',
+        title: entry.title || 'Мій спогад',
+        mood: entry.mood || '',
+        albumId: meta.albumId || ''
+      });
+    });
+  });
+
+  return photos;
+}
+
 function renderMemories() {
   const list = $('#memories-list');
   if (!list) return;
 
-  const photos = data.entries.flatMap(entry =>
-    (entry.photos || []).map(photo => ({
-      photo,
-      date: entry.date,
-      title: entry.title || 'Мій спогад',
-      mood: entry.mood || ''
-    }))
-  );
+  const filter = $('#gallery-filter')?.value || 'all';
+  const sort = $('#gallery-sort')?.value || 'newest';
+
+  const filterSelect = $('#gallery-filter');
+  if (filterSelect) {
+    const current = filterSelect.value || 'all';
+    filterSelect.innerHTML = `
+      <option value="all">Усі фотографії</option>
+      <option value="none">Без альбому</option>
+      ${data.galleryAlbums.map(album => `
+        <option value="${esc(album.id)}">${esc(album.name)}</option>
+      `).join('')}
+    `;
+    filterSelect.value = current;
+    if (![...filterSelect.options].some(option => option.value === current)) {
+      filterSelect.value = 'all';
+    }
+  }
+
+  const allPhotos = getGalleryPhotos();
+
+  let photos = allPhotos.filter(item => {
+    if (filter === 'all') return true;
+    if (filter === 'none') return !item.albumId;
+    return item.albumId === filter;
+  });
+
+  photos.sort((a, b) => {
+    const result = (a.date || '').localeCompare(b.date || '');
+    return sort === 'oldest' ? result : -result;
+  });
+
+  const count = $('#gallery-count');
+  if (count) {
+    count.textContent = `Фотографій: ${photos.length} · Альбомів: ${data.galleryAlbums.length}`;
+  }
 
   list.innerHTML = photos.map(item => `
-    <article class="card">
-      <img src="${esc(item.photo)}" alt="Фотоспогад"
-        style="width:100%;max-height:320px;object-fit:cover;border-radius:16px">
+    <article class="gallery-card" data-gallery-card="${esc(item.id)}">
+      <button type="button" class="gallery-photo"
+        data-gallery-open="${esc(item.id)}"
+        aria-label="Відкрити фотографію">
+        <img src="${esc(item.photo)}" alt="Фотоспогад"
+          style="width:100%;max-height:320px;object-fit:cover;border-radius:16px">
+      </button>
       <strong>${esc(item.title)}</strong>
       <p class="muted">${esc(item.date)} · ${esc(item.mood)}</p>
+      <label>Альбом</label>
+      <select data-gallery-album="${esc(item.id)}">
+        <option value="">Без альбому</option>
+        ${data.galleryAlbums.map(album => `
+          <option value="${esc(album.id)}" ${item.albumId === album.id ? 'selected' : ''}>
+            ${esc(album.name)}
+          </option>
+        `).join('')}
+      </select>
     </article>
   `).join('') || '<p class="muted">Фотографії з твоїх записів з’являться тут 📸</p>';
+
+  list.querySelectorAll('[data-gallery-album]').forEach(select => {
+    select.onchange = async () => {
+      const id = select.dataset.galleryAlbum;
+      data.galleryPhotoMeta[id] = data.galleryPhotoMeta[id] || {};
+      data.galleryPhotoMeta[id].albumId = select.value;
+      await save();
+      renderMemories();
+    };
+  });
+
+  list.querySelectorAll('[data-gallery-open]').forEach(button => {
+    button.onclick = () => {
+      const item = photos.find(photo => photo.id === button.dataset.galleryOpen);
+      const viewer = $('#gallery-viewer');
+      const image = $('#gallery-viewer-image');
+
+      if (!item || !viewer || !image) return;
+
+      image.src = item.photo;
+      image.alt = `${item.title} — ${item.date}`;
+
+      if (typeof viewer.showModal === 'function') {
+        viewer.showModal();
+      } else {
+        viewer.setAttribute('open', '');
+      }
+    };
+  });
+
+  if (filterSelect) filterSelect.value = filter;
+}
+
+/* GRATITUDE, WISHES, PROMPTS */
+
+bind('#add-gratitude', 'click', async () => {
+  const input = $('#gratitude-input');
+  const text = input?.value.trim();
+  if (!text) return;
+
+  data.gratitude.unshift({ id: uid(), text, date: today() });
+  input.value = '';
+  await save();
+  renderExtras();
+});
+
+bind('#wish-form', 'submit', async event => {
+  event.preventDefault();
+  const input = $('#wish-input');
+  const text = input?.value.trim();
+  if (!text) return;
+
+  data.wishes.push({ id: uid(), text, done: false });
+  input.value = '';
+  await save();
+  renderExtras();
+});
+
+bind('#new-prompt', 'click', () => {
+  if ($('#prompt-text')) {
+    $('#prompt-text').textContent =
+      PROMPTS[Math.floor(Math.random() * PROMPTS.length)];
+  }
+});
+
+function renderExtras() {
+  renderReminders();
+
+  const gratitude = $('#gratitude-list');
+  if (gratitude) {
+    gratitude.innerHTML = data.gratitude.map(item => `
+      <div class="item">
+        <div class="content">${esc(item.text)}<br><small>${esc(item.date)}</small></div>
+        <button data-del-grat="${esc(item.id)}">✕</button>
+      </div>
+    `).join('') || '<p class="muted">Тут будуть твої моменти вдячності 🤍</p>';
+
+    gratitude.querySelectorAll('[data-del-grat]').forEach(button => {
+      button.onclick = async () => {
+        data.gratitude = data.gratitude.filter(i => i.id !== button.dataset.delGrat);
+        await save();
+        renderExtras();
+      };
+    });
+  }
+
+  const wishes = $('#wishes-list');
+  if (wishes) {
+    wishes.innerHTML = data.wishes.map(wish => `
+      <div class="item">
+        <input type="checkbox" data-wish="${esc(wish.id)}" ${wish.done ? 'checked' : ''}>
+        <div class="content">${esc(wish.text)}</div>
+        <button data-del-wish="${esc(wish.id)}">✕</button>
+      </div>
+    `).join('') || '<p class="muted">Запиши свою першу мрію ✨</p>';
+
+    wishes.querySelectorAll('[data-wish]').forEach(input => {
+      input.onchange = async () => {
+        const wish = data.wishes.find(w => w.id === input.dataset.wish);
+        if (!wish) return;
+        wish.done = input.checked;
+        await save();
+      };
+    });
+
+    wishes.querySelectorAll('[data-del-wish]').forEach(button => {
+      button.onclick = async () => {
+        data.wishes = data.wishes.filter(w => w.id !== button.dataset.delWish);
+        await save();
+        renderExtras();
+      };
+    });
+  }
 }
 
 /* BACKUP AND RESTORE */
