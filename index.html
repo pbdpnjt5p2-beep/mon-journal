@@ -23,7 +23,7 @@
     <section id="journal" hidden>
       <header class="topbar"><div><p class="eyebrow">YOUR PRIVATE SPACE</p><h1>Mon Journal <span>✿</span></h1></div><button id="lock-now" class="icon-btn" aria-label="Заблокувати">🔒</button></header>
       <nav class="tabs" aria-label="Розділи">
-        <button data-tab="diary" class="active">Щоденник</button><button data-tab="goals">Цілі</button><button data-tab="habits">Звички</button><button data-tab="extras">Мій світ</button>
+        <button data-tab="diary" class="active">Щоденник</button><button data-tab="calendar">Календар</button><button data-tab="stats">Статистика</button><button data-tab="goals">Цілі</button><button data-tab="habits">Звички</button><button data-tab="extras">Мій світ</button>
       </nav>
       <section id="tab-diary" class="panel">
         <div class="date-row"><label>Дата <input id="entry-date" type="date"></label><label>Настрій <select id="entry-mood"><option>🥰 Щаслива</option><option>😊 Добре</option><option>😌 Спокійно</option><option>😔 Сумно</option><option>😴 Втомлена</option><option>😍 Натхненна</option></select></label></div>
@@ -33,6 +33,17 @@
         <div id="photo-preview" class="photo-grid"></div>
         <button id="save-entry" class="primary">Зберегти запис</button>
         <h2>Мої спогади</h2><div id="entries-list" class="stack"></div>
+      </section>
+      <section id="tab-calendar" class="panel" hidden>
+        <div class="calendar-head"><button id="calendar-prev" class="secondary" aria-label="Попередній місяць">‹</button><h2 id="calendar-title">Календар</h2><button id="calendar-next" class="secondary" aria-label="Наступний місяць">›</button></div>
+        <div class="calendar-week"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Нд</span></div>
+        <div id="calendar-grid" class="calendar-grid"></div>
+        <div class="card"><h3 id="calendar-day-title">Обери день</h3><div id="calendar-day-entries" class="stack"><p class="muted">Тут відобразяться записи за обрану дату.</p></div></div>
+      </section>
+      <section id="tab-stats" class="panel" hidden>
+        <h2>Мій настрій 🌷</h2><p class="muted">Твоя маленька статистика за записами щоденника.</p>
+        <div id="stats-summary" class="stats-summary"></div><h3>Настрій у записах</h3><div id="mood-stats" class="stack"></div>
+        <h3>Останні 7 днів</h3><div id="week-stats" class="week-stats"></div>
       </section>
       <section id="tab-goals" class="panel" hidden>
         <h2>Мої цілі 🎯</h2><p class="muted">Великі зміни починаються з маленьких кроків.</p>
@@ -46,6 +57,7 @@
         <article class="card"><h3>Щоденник вдячності</h3><textarea id="gratitude-input" rows="3" placeholder="Сьогодні я вдячна за…"></textarea><button id="add-gratitude" class="secondary">Зберегти вдячність</button><div id="gratitude-list" class="stack"></div></article>
         <article class="card"><h3>Мої мрії</h3><form id="wish-form" class="inline-form"><input id="wish-input" placeholder="Про що ти мрієш?" maxlength="120" required><button class="primary">＋</button></form><div id="wishes-list" class="stack"></div></article>
         <article class="card"><h3>Питання для себе</h3><p id="prompt-text">Що сьогодні зробило мене щасливою?</p><button id="new-prompt" class="secondary">Інше питання ↻</button></article>
+        <article class="card"><h3>Мої нагадування ⏰</h3><p class="muted">Нагадування з’являються в Mon Journal, коли ти відкриваєш щоденник. Це не фонові push-сповіщення.</p><form id="reminder-form" class="stack"><input id="reminder-text" maxlength="120" placeholder="Про що нагадати?" required><div class="date-row"><label>Дата<input id="reminder-date" type="date" required></label><label>Час<input id="reminder-time" type="time" value="09:00" required></label></div><button class="secondary">＋ Додати нагадування</button></form><div id="reminders-list" class="stack"></div></article>
         <article class="card"><h3>Мої дані та безпека</h3><p class="muted">Експорт створює зашифровану резервну копію. Зберігай її в надійному місці.</p><button id="export-data" class="secondary">Експортувати резервну копію</button><label class="file-label" for="import-file">＋ Відновити з резервної копії</label><input id="import-file" type="file" accept="application/json" hidden><button id="change-pin" class="secondary">Змінити PIN-код</button><button id="print-pdf" class="secondary">Друкувати / зберегти PDF</button></article>
       </section>
       <footer>MON JOURNAL · MADE WITH LOVE 🤍</footer>
