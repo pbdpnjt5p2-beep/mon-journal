@@ -1162,7 +1162,7 @@ function renderTrips() {
     form.onsubmit = async event => {
       event.preventDefault();
       const trip = data.trips.find(t => t.id === form.dataset.tripItemForm);
-            const input = form.elements.namedItem('item');
+      const input = form.elements.namedItem('item');
       const text = input?.value.trim() || '';
       if (!trip || !text) return;
 
