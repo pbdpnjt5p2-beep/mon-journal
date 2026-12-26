@@ -1,4 +1,3 @@
-
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600;700&display=swap');
 
 :root {
@@ -136,23 +135,30 @@ h3 { margin:0 0 10px;font-size:19px; }
   height:44px;
 }
 
+/* НАВІГАЦІЯ — УСІ ВКЛАДКИ ВИДИМІ */
 .tabs {
-  display:flex;
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
   gap:8px;
-  overflow:auto;
   padding:17px 0;
-  scrollbar-width:none;
+  width:100%;
+  overflow:visible;
 }
-.tabs::-webkit-scrollbar { display:none; }
+
 .tabs button {
-  white-space:nowrap;
+  width:100%;
+  min-width:0;
+  white-space:normal;
+  text-align:center;
   border:1px solid #dfcbb6;
-  border-radius:22px;
-  padding:11px 16px;
+  border-radius:16px;
+  padding:12px 8px;
   background:#f1e3d5;
   color:#705943;
   transition:.2s;
+  overflow-wrap:anywhere;
 }
+
 .tabs button.active {
   background:linear-gradient(135deg,#86684d,#624a38);
   border-color:#806348;
@@ -417,11 +423,13 @@ footer {
   letter-spacing:.15em;
   padding:24px;
 }
+
 [hidden] { display:none!important; }
 
 button,.card,.item,.stat-box {
   transition:transform .2s ease,box-shadow .2s ease;
 }
+
 @media (hover:hover) {
   .primary:hover,.secondary:hover,.tabs button:hover {
     transform:translateY(-2px);
@@ -430,16 +438,28 @@ button,.card,.item,.stat-box {
     box-shadow:0 9px 22px #76583d20;
   }
 }
-@media(min-width:700px) {
-  #app { padding-top:38px; }
+
+/* ПЛАНШЕТ */
+@media(min-width:600px) {
+  #app { padding-top:30px; }
+  .tabs { grid-template-columns:repeat(3,minmax(0,1fr)); }
   .panel { padding:30px; }
   .date-row { max-width:600px; }
 }
+
+/* ВЕЛИКИЙ ЕКРАН */
+@media(min-width:900px) {
+  .tabs { grid-template-columns:repeat(5,minmax(0,1fr)); }
+}
+
+/* МАЛЕНЬКИЙ ТЕЛЕФОН */
 @media(max-width:420px) {
   body { padding-left:11px;padding-right:11px; }
   .panel { padding:17px; }
   h1 { font-size:31px; }
+  .tabs button { padding:11px 6px;font-size:13px; }
 }
+
 @media print {
   body { background:white;padding:0; }
   .topbar,.tabs,button,.file-label,#photo-input {
@@ -448,10 +468,10 @@ button,.card,.item,.stat-box {
   .panel { background:white;padding:0; }
   .item,.card { break-inside:avoid; }
 }
+
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after {
     transition:none!important;
     scroll-behavior:auto!important;
   }
 }
-
