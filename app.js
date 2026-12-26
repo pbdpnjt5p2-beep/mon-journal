@@ -1,4 +1,3 @@
-
 'use strict';
 
 /* =====================================
@@ -105,7 +104,10 @@ function normalizeData(obj = {}) {
     monthlyBudgets: obj.monthlyBudgets && typeof obj.monthlyBudgets === 'object'
       ? obj.monthlyBudgets : {},
     savingsGoals: Array.isArray(obj.savingsGoals) ? obj.savingsGoals : [],
-    trips: Array.isArray(obj.trips) ? obj.trips : []
+    trips: Array.isArray(obj.trips) ? obj.trips : [],
+    galleryAlbums: Array.isArray(obj.galleryAlbums) ? obj.galleryAlbums : [],
+    galleryPhotoMeta: obj.galleryPhotoMeta && typeof obj.galleryPhotoMeta === 'object'
+      ? obj.galleryPhotoMeta : {}
   };
 }
 
@@ -348,6 +350,7 @@ document.querySelectorAll('[data-tab]').forEach(button => {
 function fileToData(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
+
     reader.onload = () => resolve(reader.result);
     reader.onerror = reject;
     reader.readAsDataURL(file);
@@ -1048,6 +1051,7 @@ function renderFinance() {
         data.transactions = data.transactions.filter(t => t.id !== button.dataset.deleteTransaction);
         await save();
         renderFinance();
+
       };
     });
   }
