@@ -1,29 +1,26 @@
 
 'use strict';
 
-const $ = s => document.querySelector(s);
+/* =====================================
+   MON JOURNAL — APP.JS
+   Старі функції + фінанси + подорожі
+   ===================================== */
 
+const $ = s => document.querySelector(s);
 const DB = 'mon-journal-db';
 const STORE = 'vault';
 
 let db;
 let key = null;
+let data = {};
 let editingEntryId = null;
 let editingPageId = null;
 let pendingPhotos = [];
-
-let data = {
-  entries: [],
-  goals: [],
-  habits: {},
-  gratitude: [],
-  wishes: [],
-  reminders: [],
-  pages: []
-};
-
 let calendarMonth = new Date();
 let selectedCalendarDate = localDate();
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
 
 const HABITS = [
   'Випити достатньо води',
@@ -49,8 +46,16 @@ const PROMPTS = [
   'Що сьогодні було особливого?'
 ];
 
-const enc = new TextEncoder();
-const dec = new TextDecoder();
+const EXPENSE_CATEGORIES = [
+  'Продукти', 'Житло', 'Транспорт', 'Здоров’я',
+  'Покупки', 'Краса', 'Розваги', 'Подорожі',
+  'Навчання', 'Інше'
+];
+
+const INCOME_CATEGORIES = [
+  'Зарплата', 'Підробіток', 'Подарунок',
+  'Продаж', 'Інше'
+];
 
 function localDate(d = new Date()) {
   const y = d.getFullYear();
@@ -71,15 +76,23 @@ function uid() {
 
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, c => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;'
+    '&': '&amp;', '<': '&lt;', '>': '&gt;',
+    '"': '&quot;', "'": '&#39;'
   })[c]);
 }
 
-function normalizeData(obj) {
+function money(value) {
+  return new Intl.NumberFormat('de-DE', {
+    style: 'currency',
+    currency: 'EUR'
+  }).format(Number(value) || 0);
+}
+
+function monthKey(date = today()) {
+  return String(date).slice(0, 7);
+}
+
+function normalizeData(obj = {}) {
   return {
     entries: Array.isArray(obj.entries) ? obj.entries : [],
     goals: Array.isArray(obj.goals) ? obj.goals : [],
@@ -87,7 +100,12 @@ function normalizeData(obj) {
     gratitude: Array.isArray(obj.gratitude) ? obj.gratitude : [],
     wishes: Array.isArray(obj.wishes) ? obj.wishes : [],
     reminders: Array.isArray(obj.reminders) ? obj.reminders : [],
-    pages: Array.isArray(obj.pages) ? obj.pages : []
+    pages: Array.isArray(obj.pages) ? obj.pages : [],
+    transactions: Array.isArray(obj.transactions) ? obj.transactions : [],
+    monthlyBudgets: obj.monthlyBudgets && typeof obj.monthlyBudgets === 'object'
+      ? obj.monthlyBudgets : {},
+    savingsGoals: Array.isArray(obj.savingsGoals) ? obj.savingsGoals : [],
+    trips: Array.isArray(obj.trips) ? obj.trips : []
   };
 }
 
@@ -122,70 +140,55 @@ function get(id) {
 
 function put(id, value) {
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE, 'readwrite');
-    transaction.objectStore(STORE).put(value, id);
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error);
-    transaction.onabort = () => reject(transaction.error);
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).put(value, id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
   });
 }
 
-/* ENCRYPTION */
+/* ENCRYPTION — сумісне зі старою версією */
 
 async function derive(pin, salt) {
   const material = await crypto.subtle.importKey(
-    'raw',
-    enc.encode(pin),
-    'PBKDF2',
-    false,
-    ['deriveKey']
+    'raw', enc.encode(pin), 'PBKDF2', false, ['deriveKey']
   );
 
-  return crypto.subtle.deriveKey(
-    {
-      name: 'PBKDF2',
-      salt,
-      iterations: 310000,
-      hash: 'SHA-256'
-    },
-    material,
-    {
-      name: 'AES-GCM',
-      length: 256
-    },
-    false,
-    ['encrypt', 'decrypt']
-  );
+  return crypto.subtle.deriveKey({
+    name: 'PBKDF2',
+    salt,
+    iterations: 310000,
+    hash: 'SHA-256'
+  }, material, {
+    name: 'AES-GCM',
+    length: 256
+  }, false, ['encrypt', 'decrypt']);
 }
 
-async function encrypt(obj, encryptionKey = key) {
-  if (!encryptionKey) throw new Error('Немає ключа шифрування.');
+async function encrypt(obj) {
+  if (!key) throw new Error('Щоденник заблокований.');
 
   const iv = crypto.getRandomValues(new Uint8Array(12));
-
-  const encrypted = await crypto.subtle.encrypt(
+  const result = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv },
-    encryptionKey,
+    key,
     enc.encode(JSON.stringify(obj))
   );
 
   return {
     iv: Array.from(iv),
-    cipher: Array.from(new Uint8Array(encrypted))
+    cipher: Array.from(new Uint8Array(result))
   };
 }
 
 async function decrypt(blob, encryptionKey) {
-  const decrypted = await crypto.subtle.decrypt(
-    {
-      name: 'AES-GCM',
-      iv: new Uint8Array(blob.iv)
-    },
-    encryptionKey,
-    new Uint8Array(blob.cipher)
-  );
+  const result = await crypto.subtle.decrypt({
+    name: 'AES-GCM',
+    iv: new Uint8Array(blob.iv)
+  }, encryptionKey, new Uint8Array(blob.cipher));
 
-  return JSON.parse(dec.decode(decrypted));
+  return JSON.parse(dec.decode(result));
 }
 
 async function save() {
@@ -194,7 +197,18 @@ async function save() {
 }
 
 function showError(message) {
-  $('#pin-error').textContent = message;
+  const el = $('#pin-error');
+  if (el) el.textContent = message;
+}
+
+function bind(selector, event, callback) {
+  const el = $(selector);
+  if (el) el.addEventListener(event, callback);
+}
+
+function setValue(selector, value) {
+  const el = $(selector);
+  if (el) el.value = value;
 }
 
 /* LOGIN */
@@ -208,33 +222,42 @@ async function boot() {
 
   const vault = await get('vault');
 
-  $('#pin-label').textContent = vault
-    ? 'Введи свій PIN-код'
-    : 'Створи PIN-код із 4 цифр';
+  if ($('#pin-label')) {
+    $('#pin-label').textContent = vault
+      ? 'Введи свій PIN-код'
+      : 'Створи PIN-код із 4 цифр';
+  }
 
-  $('#pin-submit').textContent = vault
-    ? 'Увійти'
-    : 'Створити щоденник';
+  if ($('#pin-submit')) {
+    $('#pin-submit').textContent = vault
+      ? 'Увійти' : 'Створити щоденник';
+  }
 
-  $('#lock-copy').textContent = vault
-    ? 'Твій щоденник чекає на тебе 🤍'
-    : 'Твій маленький світ 🤍';
+  if ($('#lock-copy')) {
+    $('#lock-copy').textContent = vault
+      ? 'Твій щоденник чекає на тебе 🤍'
+      : 'Твій маленький світ 🤍';
+  }
 
-  $('#entry-date').value = today();
-  $('#reminder-date').value = today();
+  setValue('#entry-date', today());
+  setValue('#reminder-date', today());
+  setValue('#transaction-date', today());
+  setValue('#trip-start', today());
 }
 
-$('#pin-form').addEventListener('submit', async event => {
+bind('#pin-form', 'submit', async event => {
   event.preventDefault();
 
-  const pin = $('#pin-input').value;
+  const pin = $('#pin-input')?.value || '';
 
   if (!/^\d{4}$/.test(pin)) {
     showError('Потрібно ввести рівно 4 цифри.');
     return;
   }
 
-  $('#pin-submit').disabled = true;
+  const submit = $('#pin-submit');
+  if (submit) submit.disabled = true;
+
   showError('Зачекай, відкриваємо щоденник…');
 
   try {
@@ -243,81 +266,84 @@ $('#pin-form').addEventListener('submit', async event => {
     if (!vault) {
       const salt = crypto.getRandomValues(new Uint8Array(16));
       key = await derive(pin, salt);
-
-      data = normalizeData(data);
-
+      data = normalizeData({});
       await put('salt', Array.from(salt));
       await save();
     } else {
       const storedSalt = await get('salt');
-
       if (!storedSalt) throw new Error('Відсутня сіль шифрування.');
 
       key = await derive(pin, new Uint8Array(storedSalt));
       data = normalizeData(await decrypt(vault, key));
 
+      // Додаємо нові поля, не змінюючи старі записи.
       await save();
     }
 
-    $('#lock').hidden = true;
-    $('#journal').hidden = false;
+    if ($('#lock')) $('#lock').hidden = true;
+    if ($('#journal')) $('#journal').hidden = false;
 
-    $('#entry-date').value = today();
-    $('#reminder-date').value = today();
-
+    setValue('#entry-date', today());
+    setValue('#reminder-date', today());
+    setValue('#transaction-date', today());
     render();
     showError('');
-
   } catch (error) {
+    console.error(error);
     key = null;
     showError('Неправильний PIN або пошкоджені дані.');
   } finally {
-    $('#pin-input').value = '';
-    $('#pin-submit').disabled = false;
+    setValue('#pin-input', '');
+    if (submit) submit.disabled = false;
   }
 });
 
 /* LOCK */
 
-$('#lock-now').onclick = () => {
-  if (editingEntryId) cancelEntryEdit();
-  if (editingPageId) cancelPageEdit();
-
+bind('#lock-now', 'click', () => {
   key = null;
   pendingPhotos = [];
-
   data = normalizeData({});
 
-  $('#journal').hidden = true;
-  $('#lock').hidden = false;
-  $('#pin-input').value = '';
+  if ($('#journal')) $('#journal').hidden = true;
+  if ($('#lock')) $('#lock').hidden = false;
+
+  setValue('#pin-input', '');
   showError('');
-};
+});
 
 /* TABS */
 
 document.querySelectorAll('[data-tab]').forEach(button => {
-  button.onclick = () => {
+  button.addEventListener('click', () => {
     const tab = button.dataset.tab;
 
     document.querySelectorAll('[data-tab]').forEach(item => {
       item.classList.toggle('active', item === button);
     });
 
-    ['diary', 'calendar', 'stats', 'goals', 'habits', 'extras', 'pages']
-      .forEach(name => {
-        $('#tab-' + name).hidden = name !== tab;
-      });
+    document.querySelectorAll('[id^="tab-"]').forEach(section => {
+      section.hidden = section.id !== `tab-${tab}`;
+    });
 
-    if (tab === 'calendar') renderCalendar();
-    if (tab === 'stats') renderStats();
-    if (tab === 'habits') renderHabits();
-    if (tab === 'extras') renderExtras();
-    if (tab === 'pages') renderPages();
-  };
+    const renderers = {
+      diary: renderEntries,
+      calendar: renderCalendar,
+      stats: renderStats,
+      goals: renderGoals,
+      habits: renderHabits,
+      extras: renderExtras,
+      pages: renderPages,
+      finance: renderFinance,
+      travel: renderTrips,
+      memories: renderMemories
+    };
+
+    if (renderers[tab]) renderers[tab]();
+  });
 });
 
-/* PHOTO HANDLING */
+/* PHOTOS */
 
 function fileToData(file) {
   return new Promise((resolve, reject) => {
@@ -328,7 +354,7 @@ function fileToData(file) {
   });
 }
 
-$('#photo-input').onchange = async event => {
+bind('#photo-input', 'change', async event => {
   pendingPhotos = [];
 
   for (const file of [...event.target.files].slice(0, 6)) {
@@ -336,49 +362,38 @@ $('#photo-input').onchange = async event => {
       alert('Кожне фото має бути менше 2 МБ.');
       continue;
     }
-
-    if (!file.type.startsWith('image/')) continue;
-
-    pendingPhotos.push(await fileToData(file));
+    if (file.type.startsWith('image/')) {
+      pendingPhotos.push(await fileToData(file));
+    }
   }
 
   renderPhotoPreview();
-};
+});
 
 function renderPhotoPreview(existing = []) {
-  const photos = [...existing, ...pendingPhotos];
+  const el = $('#photo-preview');
+  if (!el) return;
 
-  $('#photo-preview').innerHTML = photos.map(photo =>
+  el.innerHTML = [...existing, ...pendingPhotos].map(photo =>
     `<img src="${esc(photo)}" alt="Фото запису">`
   ).join('');
 }
 
 /* DIARY */
 
-$('#save-entry').onclick = async () => {
-  const title = $('#entry-title').value.trim();
-  const text = $('#entry-text').value.trim();
-  const date = $('#entry-date').value;
-  const mood = $('#entry-mood').value;
+bind('#save-entry', 'click', async () => {
+  const title = $('#entry-title')?.value.trim() || '';
+  const text = $('#entry-text')?.value.trim() || '';
+  const date = $('#entry-date')?.value || today();
+  const mood = $('#entry-mood')?.value || '😊 Добре';
 
-  if (!date) {
-    alert('Обери дату запису.');
-    return;
-  }
-
-  if (!title && !text && !pendingPhotos.length && !editingEntryId) {
-    alert('Додай текст, назву або фото.');
-    return;
-  }
-
-  if (!title && !text && !pendingPhotos.length && editingEntryId) {
-    alert('Запис не може бути повністю порожнім.');
-    return;
+  if (!date) return alert('Обери дату запису.');
+  if (!title && !text && !pendingPhotos.length) {
+    return alert('Додай текст, назву або фото.');
   }
 
   if (editingEntryId) {
     const entry = data.entries.find(item => item.id === editingEntryId);
-
     if (!entry) return;
 
     entry.title = title;
@@ -386,77 +401,48 @@ $('#save-entry').onclick = async () => {
     entry.date = date;
     entry.mood = mood;
 
-    if (pendingPhotos.length) {
-      entry.photos = pendingPhotos;
-    }
-
-    cancelEntryEdit(false);
+    if (pendingPhotos.length) entry.photos = pendingPhotos;
+    editingEntryId = null;
+    if ($('#save-entry')) $('#save-entry').textContent = 'Зберегти запис';
   } else {
     data.entries.unshift({
-      id: uid(),
-      date,
-      mood,
-      title,
-      text,
-      photos: pendingPhotos
+      id: uid(), date, mood, title, text, photos: pendingPhotos
     });
   }
 
-  await save();
-
-  $('#entry-title').value = '';
-  $('#entry-text').value = '';
-  $('#entry-date').value = today();
-  $('#photo-input').value = '';
   pendingPhotos = [];
+  setValue('#entry-title', '');
+  setValue('#entry-text', '');
+  setValue('#entry-date', today());
+  setValue('#photo-input', '');
   renderPhotoPreview();
 
+  await save();
   renderEntries();
   renderCalendar();
   renderStats();
-};
+});
 
 function editEntry(id) {
   const entry = data.entries.find(item => item.id === id);
   if (!entry) return;
 
   editingEntryId = id;
-
-  $('#entry-date').value = entry.date;
-  $('#entry-mood').value = entry.mood;
-  $('#entry-title').value = entry.title || '';
-  $('#entry-text').value = entry.text || '';
-
+  setValue('#entry-date', entry.date);
+  setValue('#entry-mood', entry.mood);
+  setValue('#entry-title', entry.title || '');
+  setValue('#entry-text', entry.text || '');
   pendingPhotos = [];
-  $('#photo-input').value = '';
-
+  setValue('#photo-input', '');
   renderPhotoPreview(entry.photos || []);
 
-  $('#save-entry').textContent = 'Зберегти зміни';
-
-  $('#entry-title').scrollIntoView({
-    behavior: 'smooth',
-    block: 'center'
-  });
-}
-
-function cancelEntryEdit(clear = true) {
-  editingEntryId = null;
-  pendingPhotos = [];
-
-  $('#save-entry').textContent = 'Зберегти запис';
-
-  if (clear) {
-    $('#entry-title').value = '';
-    $('#entry-text').value = '';
-    $('#entry-date').value = today();
-    $('#photo-input').value = '';
-    renderPhotoPreview();
-  }
+  if ($('#save-entry')) $('#save-entry').textContent = 'Зберегти зміни';
+  $('#entry-title')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 function renderEntries() {
   const list = $('#entries-list');
+  if (!list) return;
 
   list.innerHTML = data.entries.map(entry => `
     <article class="item">
@@ -471,8 +457,8 @@ function renderEntries() {
         </div>
       </div>
       <div>
-        <button data-edit-entry="${esc(entry.id)}" aria-label="Редагувати">✎</button>
-        <button data-delete-entry="${esc(entry.id)}" aria-label="Видалити">✕</button>
+        <button data-edit-entry="${esc(entry.id)}">✎</button>
+        <button data-delete-entry="${esc(entry.id)}">✕</button>
       </div>
     </article>
   `).join('') || '<p class="muted">Тут з’являться твої спогади 🤍</p>';
@@ -489,10 +475,6 @@ function renderEntries() {
         entry => entry.id !== button.dataset.deleteEntry
       );
 
-      if (editingEntryId === button.dataset.deleteEntry) {
-        cancelEntryEdit();
-      }
-
       await save();
       renderEntries();
       renderCalendar();
@@ -501,46 +483,157 @@ function renderEntries() {
   });
 }
 
-/* GOALS */
+/* CALENDAR */
 
-$('#goal-form').onsubmit = async event => {
-  event.preventDefault();
+bind('#calendar-prev', 'click', () => {
+  calendarMonth.setMonth(calendarMonth.getMonth() - 1);
+  renderCalendar();
+});
 
-  const input = $('#goal-input');
-  const text = input.value.trim();
+bind('#calendar-next', 'click', () => {
+  calendarMonth.setMonth(calendarMonth.getMonth() + 1);
+  renderCalendar();
+});
 
-  if (!text) return;
+function renderCalendar() {
+  const grid = $('#calendar-grid');
+  if (!grid) return;
 
-  data.goals.push({
-    id: uid(),
-    text,
-    done: false,
-    created: today()
+  const year = calendarMonth.getFullYear();
+  const month = calendarMonth.getMonth();
+  const firstDay = new Date(year, month, 1);
+  const days = new Date(year, month + 1, 0).getDate();
+  const offset = (firstDay.getDay() + 6) % 7;
+
+  if ($('#calendar-title')) {
+    $('#calendar-title').textContent =
+      firstDay.toLocaleDateString('uk-UA', { month: 'long', year: 'numeric' });
+  }
+
+  let html = '';
+  for (let i = 0; i < offset; i++) html += '<span class="calendar-empty"></span>';
+
+  for (let day = 1; day <= days; day++) {
+    const date = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const hasEntry = data.entries.some(entry => entry.date === date);
+
+    html += `
+      <button class="calendar-day
+        ${date === today() ? 'today' : ''}
+        ${date === selectedCalendarDate ? 'selected' : ''}
+        ${hasEntry ? 'has-entry' : ''}"
+        data-calendar-date="${date}">${day}</button>
+    `;
+  }
+
+  grid.innerHTML = html;
+
+  grid.querySelectorAll('[data-calendar-date]').forEach(button => {
+    button.onclick = () => {
+      selectedCalendarDate = button.dataset.calendarDate;
+      renderCalendar();
+    };
   });
 
-  input.value = '';
+  const dayEntries = data.entries.filter(
+    entry => entry.date === selectedCalendarDate
+  );
 
+  if ($('#calendar-day-title')) {
+    $('#calendar-day-title').textContent = selectedCalendarDate;
+  }
+
+  if ($('#calendar-day-entries')) {
+    $('#calendar-day-entries').innerHTML = dayEntries.map(entry => `
+      <article class="item">
+        <div class="content">
+          <strong>${esc(entry.title || 'Мій день')}</strong>
+          <p>${esc(entry.text || '')}</p>
+        </div>
+      </article>
+    `).join('') || '<p class="muted">За цей день записів немає.</p>';
+  }
+}
+
+/* STATISTICS */
+
+function renderStats() {
+  const total = data.entries.length;
+  const summary = $('#stats-summary');
+
+  if (summary) {
+    summary.innerHTML = `
+      <div class="stat-box"><strong>${total}</strong><span>Записів</span></div>
+      <div class="stat-box"><strong>${data.entries.filter(e => e.photos?.length).length}</strong><span>Днів із фото</span></div>
+    `;
+  }
+
+  const moodBox = $('#mood-stats');
+  if (moodBox) {
+    const counts = {};
+    data.entries.forEach(entry => {
+      counts[entry.mood || 'Без настрою'] =
+        (counts[entry.mood || 'Без настрою'] || 0) + 1;
+    });
+
+    moodBox.innerHTML = Object.entries(counts).map(([mood, count]) => `
+      <div class="mood-row">
+        <span>${esc(mood)}</span>
+        <div class="bar"><i style="width:${total ? count / total * 100 : 0}%"></i></div>
+        <strong>${count}</strong>
+      </div>
+    `).join('') || '<p class="muted">Статистика з’явиться після перших записів.</p>';
+  }
+
+  const week = $('#week-stats');
+  if (week) {
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const date = localDate(d);
+      days.push({
+        label: d.toLocaleDateString('uk-UA', { weekday: 'short' }),
+        count: data.entries.filter(e => e.date === date).length
+      });
+    }
+
+    const max = Math.max(1, ...days.map(d => d.count));
+    week.innerHTML = days.map(day => `
+      <div class="week-day">
+        <div class="week-track"><i style="height:${day.count / max * 100}%"></i></div>
+        <small>${esc(day.label)}</small>
+      </div>
+    `).join('');
+  }
+}
+
+/* GOALS */
+
+bind('#goal-form', 'submit', async event => {
+  event.preventDefault();
+  const input = $('#goal-input');
+  const text = input?.value.trim();
+  if (!text) return;
+
+  data.goals.push({ id: uid(), text, done: false, created: today() });
+  input.value = '';
   await save();
   renderGoals();
-};
+});
 
 function renderGoals() {
   const list = $('#goals-list');
+  if (!list) return;
 
   const completed = data.goals.filter(goal => goal.done).length;
-  const total = data.goals.length;
 
   list.innerHTML = `
-    <p class="muted">Виконано ${completed} із ${total} цілей.</p>
+    <p class="muted">Виконано ${completed} із ${data.goals.length} цілей.</p>
     ${data.goals.map(goal => `
       <div class="item">
-        <input type="checkbox"
-          data-goal="${esc(goal.id)}"
-          ${goal.done ? 'checked' : ''}>
-        <div class="content">
-          ${esc(goal.text)}
-          ${goal.done ? '<small> · Виконано ✓</small>' : ''}
-        </div>
+        <input type="checkbox" data-goal="${esc(goal.id)}" ${goal.done ? 'checked' : ''}>
+        <div class="content">${esc(goal.text)}</div>
         <button data-del-goal="${esc(goal.id)}">✕</button>
       </div>
     `).join('') || '<p class="muted">Додай свою першу ціль 🌷</p>'}
@@ -548,12 +641,8 @@ function renderGoals() {
 
   list.querySelectorAll('[data-goal]').forEach(input => {
     input.onchange = async () => {
-      const goal = data.goals.find(
-        item => item.id === input.dataset.goal
-      );
-
+      const goal = data.goals.find(g => g.id === input.dataset.goal);
       if (!goal) return;
-
       goal.done = input.checked;
       await save();
       renderGoals();
@@ -563,11 +652,7 @@ function renderGoals() {
   list.querySelectorAll('[data-del-goal]').forEach(button => {
     button.onclick = async () => {
       if (!confirm('Видалити ціль?')) return;
-
-      data.goals = data.goals.filter(
-        goal => goal.id !== button.dataset.delGoal
-      );
-
+      data.goals = data.goals.filter(g => g.id !== button.dataset.delGoal);
       await save();
       renderGoals();
     };
@@ -577,220 +662,170 @@ function renderGoals() {
 /* HABITS */
 
 function renderHabits() {
+  const list = $('#habits-list');
+  if (!list) return;
+
   const day = today();
   const done = data.habits[day] || [];
 
-  $('#habits-list').innerHTML = `
+  list.innerHTML = `
     ${HABITS.map((habit, index) => `
       <label class="habit">
-        <input type="checkbox"
-          data-habit="${index}"
-          ${done.includes(index) ? 'checked' : ''}>
+        <input type="checkbox" data-habit="${index}" ${done.includes(index) ? 'checked' : ''}>
         <span>${esc(habit)}</span>
       </label>
     `).join('')}
-
     <div class="card">
       <h3>Мій результат сьогодні 🌿</h3>
       <strong>${done.length} / ${HABITS.length}</strong>
-      <div class="bar">
-        <i style="width:${done.length / HABITS.length * 100}%"></i>
-      </div>
-      <p class="muted">
-        ${done.length === HABITS.length
-          ? 'Усі звички виконано! Ти молодець 🤍'
-          : 'Кожен маленький крок має значення.'}
-      </p>
+      <div class="bar"><i style="width:${done.length / HABITS.length * 100}%"></i></div>
+      <p class="muted">${done.length === HABITS.length
+        ? 'Усі звички виконано! Ти молодець 🤍'
+        : 'Кожен маленький крок має значення.'}</p>
     </div>
   `;
 
-  $('#habits-list').querySelectorAll('[data-habit]').forEach(input => {
+  list.querySelectorAll('[data-habit]').forEach(input => {
     input.onchange = async () => {
       const index = Number(input.dataset.habit);
       const current = data.habits[day] || [];
-
       data.habits[day] = input.checked
         ? [...new Set([...current, index])]
-        : current.filter(item => item !== index);
-
+        : current.filter(i => i !== index);
       await save();
       renderHabits();
     };
   });
 }
 
-/* GRATITUDE AND WISHES */
+/* GRATITUDE, WISHES, PROMPTS */
 
-$('#add-gratitude').onclick = async () => {
+bind('#add-gratitude', 'click', async () => {
   const input = $('#gratitude-input');
-  const text = input.value.trim();
-
+  const text = input?.value.trim();
   if (!text) return;
 
-  data.gratitude.unshift({
-    id: uid(),
-    text,
-    date: today()
-  });
-
+  data.gratitude.unshift({ id: uid(), text, date: today() });
   input.value = '';
-
   await save();
   renderExtras();
-};
+});
 
-$('#wish-form').onsubmit = async event => {
+bind('#wish-form', 'submit', async event => {
   event.preventDefault();
-
   const input = $('#wish-input');
-  const text = input.value.trim();
-
+  const text = input?.value.trim();
   if (!text) return;
 
-  data.wishes.push({
-    id: uid(),
-    text,
-    done: false
-  });
-
+  data.wishes.push({ id: uid(), text, done: false });
   input.value = '';
-
   await save();
   renderExtras();
-};
+});
 
-$('#new-prompt').onclick = () => {
-  $('#prompt-text').textContent =
-    PROMPTS[Math.floor(Math.random() * PROMPTS.length)];
-};
+bind('#new-prompt', 'click', () => {
+  if ($('#prompt-text')) {
+    $('#prompt-text').textContent =
+      PROMPTS[Math.floor(Math.random() * PROMPTS.length)];
+  }
+});
 
 function renderExtras() {
   renderReminders();
 
-  $('#gratitude-list').innerHTML = data.gratitude.map(item => `
-    <div class="item">
-      <div class="content">
-        ${esc(item.text)}
-        <br><small>${esc(item.date)}</small>
+  const gratitude = $('#gratitude-list');
+  if (gratitude) {
+    gratitude.innerHTML = data.gratitude.map(item => `
+      <div class="item">
+        <div class="content">${esc(item.text)}<br><small>${esc(item.date)}</small></div>
+        <button data-del-grat="${esc(item.id)}">✕</button>
       </div>
-      <button data-del-grat="${esc(item.id)}">✕</button>
-    </div>
-  `).join('') || '<p class="muted">Тут будуть твої моменти вдячності 🤍</p>';
+    `).join('') || '<p class="muted">Тут будуть твої моменти вдячності 🤍</p>';
 
-  $('#gratitude-list').querySelectorAll('[data-del-grat]').forEach(button => {
-    button.onclick = async () => {
-      data.gratitude = data.gratitude.filter(
-        item => item.id !== button.dataset.delGrat
-      );
+    gratitude.querySelectorAll('[data-del-grat]').forEach(button => {
+      button.onclick = async () => {
+        data.gratitude = data.gratitude.filter(i => i.id !== button.dataset.delGrat);
+        await save();
+        renderExtras();
+      };
+    });
+  }
 
-      await save();
-      renderExtras();
-    };
-  });
+  const wishes = $('#wishes-list');
+  if (wishes) {
+    wishes.innerHTML = data.wishes.map(wish => `
+      <div class="item">
+        <input type="checkbox" data-wish="${esc(wish.id)}" ${wish.done ? 'checked' : ''}>
+        <div class="content">${esc(wish.text)}</div>
+        <button data-del-wish="${esc(wish.id)}">✕</button>
+      </div>
+    `).join('') || '<p class="muted">Запиши свою першу мрію ✨</p>';
 
-  $('#wishes-list').innerHTML = data.wishes.map(wish => `
-    <div class="item">
-      <input type="checkbox"
-        data-wish="${esc(wish.id)}"
-        ${wish.done ? 'checked' : ''}>
-      <div class="content">${esc(wish.text)}</div>
-      <button data-del-wish="${esc(wish.id)}">✕</button>
-    </div>
-  `).join('') || '<p class="muted">Запиши свою першу мрію ✨</p>';
+    wishes.querySelectorAll('[data-wish]').forEach(input => {
+      input.onchange = async () => {
+        const wish = data.wishes.find(w => w.id === input.dataset.wish);
+        if (!wish) return;
+        wish.done = input.checked;
+        await save();
+      };
+    });
 
-  $('#wishes-list').querySelectorAll('[data-wish]').forEach(input => {
-    input.onchange = async () => {
-      const wish = data.wishes.find(
-        item => item.id === input.dataset.wish
-      );
-
-      if (!wish) return;
-
-      wish.done = input.checked;
-      await save();
-    };
-  });
-
-  $('#wishes-list').querySelectorAll('[data-del-wish]').forEach(button => {
-    button.onclick = async () => {
-      data.wishes = data.wishes.filter(
-        item => item.id !== button.dataset.delWish
-      );
-
-      await save();
-      renderExtras();
-    };
-  });
+    wishes.querySelectorAll('[data-del-wish]').forEach(button => {
+      button.onclick = async () => {
+        data.wishes = data.wishes.filter(w => w.id !== button.dataset.delWish);
+        await save();
+        renderExtras();
+      };
+    });
+  }
 }
 
 /* REMINDERS */
 
-$('#reminder-form').onsubmit = async event => {
+bind('#reminder-form', 'submit', async event => {
   event.preventDefault();
 
-  const text = $('#reminder-text').value.trim();
-  const date = $('#reminder-date').value;
-  const time = $('#reminder-time').value;
-
+  const text = $('#reminder-text')?.value.trim();
+  const date = $('#reminder-date')?.value;
+  const time = $('#reminder-time')?.value;
   if (!text || !date || !time) return;
 
-  data.reminders.push({
-    id: uid(),
-    text,
-    date,
-    time,
-    done: false
-  });
-
-  $('#reminder-text').value = '';
-
+  data.reminders.push({ id: uid(), text, date, time, done: false });
+  setValue('#reminder-text', '');
   await save();
   renderReminders();
-};
+});
 
 function renderReminders() {
   const list = $('#reminders-list');
+  if (!list) return;
 
-  list.innerHTML = data.reminders
-    .slice()
+  list.innerHTML = data.reminders.slice()
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
-    .map(reminder => `
+    .map(item => `
       <div class="item">
         <div class="content">
-          <strong>${esc(reminder.text)}</strong>
-          <br>
-          <small>
-            ${esc(reminder.date)} · ${esc(reminder.time)}
-            ${reminder.done ? ' · Виконано ✓' : ''}
-          </small>
+          <strong>${esc(item.text)}</strong><br>
+          <small>${esc(item.date)} · ${esc(item.time)} ${item.done ? '· Виконано ✓' : ''}</small>
         </div>
-        <button data-done-reminder="${esc(reminder.id)}">
-          ${reminder.done ? '↶' : '✓'}
-        </button>
-        <button data-del-reminder="${esc(reminder.id)}">✕</button>
+        <button data-reminder-done="${esc(item.id)}">${item.done ? '↶' : '✓'}</button>
+        <button data-reminder-del="${esc(item.id)}">✕</button>
       </div>
     `).join('') || '<p class="muted">Поки немає нагадувань.</p>';
 
-  list.querySelectorAll('[data-done-reminder]').forEach(button => {
+  list.querySelectorAll('[data-reminder-done]').forEach(button => {
     button.onclick = async () => {
-      const reminder = data.reminders.find(
-        item => item.id === button.dataset.doneReminder
-      );
-
-      if (!reminder) return;
-
-      reminder.done = !reminder.done;
+      const item = data.reminders.find(r => r.id === button.dataset.reminderDone);
+      if (!item) return;
+      item.done = !item.done;
       await save();
       renderReminders();
     };
   });
 
-  list.querySelectorAll('[data-del-reminder]').forEach(button => {
+  list.querySelectorAll('[data-reminder-del]').forEach(button => {
     button.onclick = async () => {
-      data.reminders = data.reminders.filter(
-        item => item.id !== button.dataset.delReminder
-      );
-
+      data.reminders = data.reminders.filter(r => r.id !== button.dataset.reminderDel);
       await save();
       renderReminders();
     };
@@ -799,465 +834,497 @@ function renderReminders() {
 
 function checkReminders() {
   const now = new Date();
-  const currentDate = localDate(now);
-  const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const date = localDate(now);
+  const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
-  const due = data.reminders.filter(reminder =>
-    !reminder.done &&
-    (reminder.date < currentDate ||
-      (reminder.date === currentDate && reminder.time <= currentTime))
+  const due = data.reminders.filter(r =>
+    !r.done && (r.date < date || (r.date === date && r.time <= time))
   );
 
-  if (!due.length) return;
-
-  const names = due.map(item => '• ' + item.text).join('\n');
-
-  if (confirm('Твої нагадування:\n\n' + names + '\n\nПозначити виконаними?')) {
-    due.forEach(item => item.done = true);
-
-    save().then(renderReminders).catch(console.error);
+  if (due.length) {
+    alert('Нагадування Mon Journal:\n\n' +
+      due.map(r => `${r.text} — ${r.date} ${r.time}`).join('\n'));
   }
-}
-
-/* CALENDAR */
-
-function renderCalendar() {
-  const year = calendarMonth.getFullYear();
-  const month = calendarMonth.getMonth();
-
-  const first = new Date(year, month, 1);
-  const offset = (first.getDay() + 6) % 7;
-  const days = new Date(year, month + 1, 0).getDate();
-
-  $('#calendar-title').textContent =
-    new Intl.DateTimeFormat('uk-UA', {
-      month: 'long',
-      year: 'numeric'
-    }).format(first);
-
-  const entryDays = new Set(data.entries.map(entry => entry.date));
-
-  let html = '';
-
-  for (let i = 0; i < offset; i++) {
-    html += '<span class="calendar-empty"></span>';
-  }
-
-  for (let day = 1; day <= days; day++) {
-    const date = [
-      year,
-      String(month + 1).padStart(2, '0'),
-      String(day).padStart(2, '0')
-    ].join('-');
-
-    html += `
-      <button class="calendar-day
-        ${date === today() ? 'today' : ''}
-        ${date === selectedCalendarDate ? 'selected' : ''}
-        ${entryDays.has(date) ? 'has-entry' : ''}"
-        data-calendar-date="${date}">
-        ${day}
-      </button>
-    `;
-  }
-
-  $('#calendar-grid').innerHTML = html;
-
-  $('#calendar-grid').querySelectorAll('[data-calendar-date]').forEach(button => {
-    button.onclick = () => {
-      selectedCalendarDate = button.dataset.calendarDate;
-      renderCalendar();
-    };
-  });
-
-  const entries = data.entries.filter(
-    entry => entry.date === selectedCalendarDate
-  );
-
-  $('#calendar-day-title').textContent =
-    new Date(selectedCalendarDate + 'T12:00:00').toLocaleDateString(
-      'uk-UA',
-      { day: 'numeric', month: 'long', year: 'numeric' }
-    );
-
-  $('#calendar-day-entries').innerHTML = entries.map(entry => `
-    <div class="item">
-      <div class="content">
-        <strong>${esc(entry.title || 'Мій день')}</strong>
-        <br><small>${esc(entry.mood)}</small>
-        <p>${esc(entry.text || '')}</p>
-      </div>
-    </div>
-  `).join('') || '<p class="muted">За цей день записів немає.</p>';
-}
-
-$('#calendar-prev').onclick = () => {
-  calendarMonth = new Date(
-    calendarMonth.getFullYear(),
-    calendarMonth.getMonth() - 1,
-    1
-  );
-  renderCalendar();
-};
-
-$('#calendar-next').onclick = () => {
-  calendarMonth = new Date(
-    calendarMonth.getFullYear(),
-    calendarMonth.getMonth() + 1,
-    1
-  );
-  renderCalendar();
-};
-
-/* STATISTICS */
-
-function renderStats() {
-  const entries = data.entries;
-  const total = entries.length;
-
-  $('#stats-summary').innerHTML = `
-    <div class="stat-box">
-      <strong>${total}</strong>
-      <span>записів усього</span>
-    </div>
-    <div class="stat-box">
-      <strong>${new Set(entries.map(entry => entry.date)).size}</strong>
-      <span>днів із записами</span>
-    </div>
-  `;
-
-  const counts = {};
-
-  entries.forEach(entry => {
-    const mood = entry.mood || 'Без настрою';
-    counts[mood] = (counts[mood] || 0) + 1;
-  });
-
-  const max = Math.max(1, ...Object.values(counts));
-
-  $('#mood-stats').innerHTML = Object.entries(counts)
-    .sort((a, b) => b[1] - a[1])
-    .map(([mood, count]) => `
-      <div class="mood-row">
-        <span>${esc(mood)}</span>
-        <div class="bar">
-          <i style="width:${Math.round(count / max * 100)}%"></i>
-        </div>
-        <strong>${count}</strong>
-      </div>
-    `).join('') || '<p class="muted">Додай записи з настроєм 🌷</p>';
-
-  const days = [];
-
-  for (let i = 6; i >= 0; i--) {
-    const date = new Date();
-    date.setDate(date.getDate() - i);
-
-    const iso = localDate(date);
-
-    days.push({
-      label: date.toLocaleDateString('uk-UA', { weekday: 'short' }),
-      count: entries.filter(entry => entry.date === iso).length
-    });
-  }
-
-  $('#week-stats').innerHTML = days.map(day => `
-    <div class="week-day">
-      <strong>${day.count}</strong>
-      <div class="week-track">
-        <i style="height:${Math.max(4, Math.min(100, day.count * 28))}%"></i>
-      </div>
-      <small>${esc(day.label)}</small>
-    </div>
-  `).join('');
 }
 
 /* PERSONAL PAGES */
 
-function resetPageForm() {
-  editingPageId = null;
+bind('#save-page', 'click', async () => {
+  const title = $('#page-title')?.value.trim();
+  const body = $('#page-body')?.value.trim();
+  const icon = $('#page-icon')?.value || '🌷';
 
-  $('#page-title').value = '';
-  $('#page-body').value = '';
-  $('#page-icon').selectedIndex = 0;
-
-  $('#page-form-title').textContent = 'Нова сторінка';
-  $('#save-page').textContent = 'Зберегти сторінку';
-  $('#cancel-page-edit').hidden = true;
-}
-
-$('#save-page').onclick = async () => {
-  const title = $('#page-title').value.trim();
-  const body = $('#page-body').value.trim();
-  const icon = $('#page-icon').value;
-
-  if (!title) {
-    alert('Введи назву сторінки.');
-    return;
-  }
+  if (!title) return alert('Введи назву сторінки.');
 
   if (editingPageId) {
-    const page = data.pages.find(item => item.id === editingPageId);
-
-    if (!page) return;
-
-    page.title = title;
-    page.body = body;
-    page.icon = icon;
-    page.updated = today();
+    const page = data.pages.find(p => p.id === editingPageId);
+    if (page) Object.assign(page, { title, body, icon });
+    editingPageId = null;
   } else {
-    data.pages.unshift({
-      id: uid(),
-      title,
-      body,
-      icon,
-      created: today(),
-      updated: today()
-    });
+    data.pages.unshift({ id: uid(), title, body, icon, created: today() });
   }
 
+  setValue('#page-title', '');
+  setValue('#page-body', '');
+  if ($('#save-page')) $('#save-page').textContent = 'Зберегти сторінку';
+  if ($('#cancel-page-edit')) $('#cancel-page-edit').hidden = true;
+
   await save();
-  resetPageForm();
   renderPages();
-};
+});
 
-$('#cancel-page-edit').onclick = () => resetPageForm();
-
-function editPage(id) {
-  const page = data.pages.find(item => item.id === id);
-  if (!page) return;
-
-  editingPageId = id;
-
-  $('#page-title').value = page.title;
-  $('#page-body').value = page.body;
-  $('#page-icon').value = page.icon;
-
-  $('#page-form-title').textContent = 'Редагувати сторінку';
-  $('#save-page').textContent = 'Зберегти зміни';
-  $('#cancel-page-edit').hidden = false;
-
-  $('#page-form-title').scrollIntoView({
-    behavior: 'smooth',
-    block: 'center'
-  });
-}
+bind('#cancel-page-edit', 'click', () => {
+  editingPageId = null;
+  setValue('#page-title', '');
+  setValue('#page-body', '');
+  if ($('#save-page')) $('#save-page').textContent = 'Зберегти сторінку';
+  if ($('#cancel-page-edit')) $('#cancel-page-edit').hidden = true;
+});
 
 function renderPages() {
   const list = $('#pages-list');
+  if (!list) return;
 
   list.innerHTML = data.pages.map(page => `
     <article class="item">
       <div class="content">
-        <h3>${esc(page.icon)} ${esc(page.title)}</h3>
-        <p>${esc(page.body || 'Поки що тут немає нотаток.')}</p>
-        <small>Створено: ${esc(page.created || '')}</small>
+        <h3>${esc(page.icon || '🌷')} ${esc(page.title)}</h3>
+        <p>${esc(page.body || '')}</p>
+        <small>${esc(page.created || '')}</small>
       </div>
-      <div>
-        <button data-edit-page="${esc(page.id)}" aria-label="Редагувати">✎</button>
-        <button data-delete-page="${esc(page.id)}" aria-label="Видалити">✕</button>
-      </div>
+      <button data-edit-page="${esc(page.id)}">✎</button>
+      <button data-delete-page="${esc(page.id)}">✕</button>
     </article>
   `).join('') || '<p class="muted">Тут з’являтимуться твої власні сторінки 🤍</p>';
 
   list.querySelectorAll('[data-edit-page]').forEach(button => {
-    button.onclick = () => editPage(button.dataset.editPage);
+    button.onclick = () => {
+      const page = data.pages.find(p => p.id === button.dataset.editPage);
+      if (!page) return;
+
+      editingPageId = page.id;
+      setValue('#page-title', page.title);
+      setValue('#page-body', page.body);
+      setValue('#page-icon', page.icon || '🌷');
+
+      if ($('#save-page')) $('#save-page').textContent = 'Зберегти зміни';
+      if ($('#cancel-page-edit')) $('#cancel-page-edit').hidden = false;
+      $('#page-title')?.scrollIntoView({ behavior: 'smooth' });
+    };
   });
 
   list.querySelectorAll('[data-delete-page]').forEach(button => {
     button.onclick = async () => {
-      if (!confirm('Видалити цю сторінку?')) return;
-
-      const id = button.dataset.deletePage;
-
-      data.pages = data.pages.filter(page => page.id !== id);
-
-      if (editingPageId === id) resetPageForm();
-
+      if (!confirm('Видалити сторінку?')) return;
+      data.pages = data.pages.filter(p => p.id !== button.dataset.deletePage);
       await save();
       renderPages();
     };
   });
 }
 
-/* BACKUP EXPORT */
+/* FINANCES */
 
-$('#export-data').onclick = async () => {
+bind('#transaction-form', 'submit', async event => {
+  event.preventDefault();
+
+  const type = $('#transaction-type')?.value || 'expense';
+  const amount = Number($('#transaction-amount')?.value);
+  const category = $('#transaction-category')?.value || 'Інше';
+  const date = $('#transaction-date')?.value || today();
+  const note = $('#transaction-note')?.value.trim() || '';
+
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return alert('Введи суму більшу за нуль.');
+  }
+
+  data.transactions.unshift({
+    id: uid(), type, amount, category, date, note
+  });
+
+  setValue('#transaction-amount', '');
+  setValue('#transaction-note', '');
+  await save();
+  renderFinance();
+});
+
+bind('#transaction-type', 'change', () => {
+  const type = $('#transaction-type')?.value || 'expense';
+  const select = $('#transaction-category');
+  if (!select) return;
+
+  const categories = type === 'income'
+    ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+
+  select.innerHTML = categories.map(c =>
+    `<option value="${esc(c)}">${esc(c)}</option>`
+  ).join('');
+});
+
+bind('#budget-form', 'submit', async event => {
+  event.preventDefault();
+
+  const amount = Number($('#budget-amount')?.value);
+  if (!Number.isFinite(amount) || amount < 0) {
+    return alert('Введи коректну суму бюджету.');
+  }
+
+  data.monthlyBudgets[monthKey()] = amount;
+  await save();
+  renderFinance();
+});
+
+bind('#savings-form', 'submit', async event => {
+  event.preventDefault();
+
+  const title = $('#savings-title')?.value.trim();
+  const target = Number($('#savings-target')?.value);
+  const current = Number($('#savings-current')?.value || 0);
+
+  if (!title || !Number.isFinite(target) || target <= 0 ||
+      !Number.isFinite(current) || current < 0) {
+    return alert('Перевір назву та суми накопичення.');
+  }
+
+  data.savingsGoals.push({
+    id: uid(), title, target, current
+  });
+
+  setValue('#savings-title', '');
+  setValue('#savings-target', '');
+  setValue('#savings-current', '');
+
+  await save();
+  renderFinance();
+});
+
+function renderFinance() {
+  const month = monthKey();
+  const items = data.transactions.filter(t => monthKey(t.date) === month);
+  const income = items.filter(t => t.type === 'income')
+    .reduce((sum, t) => sum + Number(t.amount), 0);
+  const expenses = items.filter(t => t.type === 'expense')
+    .reduce((sum, t) => sum + Number(t.amount), 0);
+  const balance = income - expenses;
+  const budget = Number(data.monthlyBudgets[month] || 0);
+  const spentPercent = budget ? Math.min(100, expenses / budget * 100) : 0;
+
+  if ($('#finance-summary')) {
+    $('#finance-summary').innerHTML = `
+      <div class="stats-summary">
+        <div class="stat-box"><strong>${money(income)}</strong><span>Доходи</span></div>
+        <div class="stat-box"><strong>${money(expenses)}</strong><span>Витрати</span></div>
+        <div class="stat-box"><strong>${money(balance)}</strong><span>Баланс</span></div>
+        <div class="stat-box"><strong>${items.length}</strong><span>Операцій</span></div>
+      </div>
+      <p class="muted">Поточний місяць: ${esc(month)}</p>
+    `;
+  }
+
+  if ($('#budget-summary')) {
+    $('#budget-summary').innerHTML = budget
+      ? `<p>Витрачено ${money(expenses)} із ${money(budget)}</p>
+         <div class="bar"><i style="width:${spentPercent}%"></i></div>
+         <p class="muted">${money(Math.max(0, budget - expenses))} залишилося</p>`
+      : '<p class="muted">Встанови місячний бюджет, щоб стежити за витратами.</p>';
+  }
+
+  const list = $('#transactions-list');
+  if (list) {
+    list.innerHTML = items.map(t => `
+      <div class="item">
+        <div class="content">
+          <strong>${t.type === 'income' ? '＋' : '−'} ${money(t.amount)}</strong>
+          <div>${esc(t.category)} ${t.note ? '· ' + esc(t.note) : ''}</div>
+          <small>${esc(t.date)}</small>
+        </div>
+        <button data-delete-transaction="${esc(t.id)}">✕</button>
+      </div>
+    `).join('') || '<p class="muted">Поки немає фінансових записів.</p>';
+
+    list.querySelectorAll('[data-delete-transaction]').forEach(button => {
+      button.onclick = async () => {
+        if (!confirm('Видалити цю операцію?')) return;
+        data.transactions = data.transactions.filter(t => t.id !== button.dataset.deleteTransaction);
+        await save();
+        renderFinance();
+      };
+    });
+  }
+
+  const savings = $('#savings-list');
+  if (savings) {
+    savings.innerHTML = data.savingsGoals.map(goal => {
+      const percent = Math.min(100, goal.current / goal.target * 100);
+      return `
+        <div class="item">
+          <div class="content">
+            <strong>${esc(goal.title)}</strong>
+            <p>${money(goal.current)} із ${money(goal.target)}</p>
+            <div class="bar"><i style="width:${percent}%"></i></div>
+          </div>
+          <button data-add-savings="${esc(goal.id)}">＋</button>
+          <button data-delete-savings="${esc(goal.id)}">✕</button>
+        </div>
+      `;
+    }).join('') || '<p class="muted">Додай свою першу ціль накопичення 🌱</p>';
+
+    savings.querySelectorAll('[data-add-savings]').forEach(button => {
+      button.onclick = async () => {
+        const goal = data.savingsGoals.find(g => g.id === button.dataset.addSavings);
+        if (!goal) return;
+
+        const value = Number(prompt('Скільки додати до накопичення (€)?'));
+        if (!Number.isFinite(value) || value <= 0) return;
+
+        goal.current += value;
+        await save();
+        renderFinance();
+      };
+    });
+
+    savings.querySelectorAll('[data-delete-savings]').forEach(button => {
+      button.onclick = async () => {
+        if (!confirm('Видалити ціль накопичення?')) return;
+        data.savingsGoals = data.savingsGoals.filter(g => g.id !== button.dataset.deleteSavings);
+        await save();
+        renderFinance();
+      };
+    });
+  }
+}
+
+/* TRAVEL PLANNER */
+
+bind('#trip-form', 'submit', async event => {
+  event.preventDefault();
+
+  const title = $('#trip-title')?.value.trim();
+  const destination = $('#trip-destination')?.value.trim();
+  const start = $('#trip-start')?.value;
+  const end = $('#trip-end')?.value;
+  const notes = $('#trip-notes')?.value.trim() || '';
+
+  if (!title || !destination || !start) {
+    return alert('Заповни назву, місце та дату початку.');
+  }
+
+  if (end && end < start) {
+    return alert('Дата завершення не може бути раніше дати початку.');
+  }
+
+  data.trips.unshift({
+    id: uid(), title, destination, start, end, notes,
+    checklist: []
+  });
+
+  setValue('#trip-title', '');
+  setValue('#trip-destination', '');
+  setValue('#trip-start', today());
+  setValue('#trip-end', '');
+  setValue('#trip-notes', '');
+
+  await save();
+  renderTrips();
+});
+
+function renderTrips() {
+  const list = $('#trips-list');
+  if (!list) return;
+
+  const trips = [...data.trips].sort((a, b) =>
+    (a.start || '').localeCompare(b.start || '')
+  );
+
+  list.innerHTML = trips.map(trip => `
+    <article class="card">
+      <h3>✈️ ${esc(trip.title)}</h3>
+      <p><strong>${esc(trip.destination)}</strong></p>
+      <p class="muted">${esc(trip.start || '')}${trip.end ? ' — ' + esc(trip.end) : ''}</p>
+      <p>${esc(trip.notes || '')}</p>
+      <div class="stack">
+        ${(trip.checklist || []).map((item, index) => `
+          <label class="habit">
+            <input type="checkbox" data-trip-check="${esc(trip.id)}" data-trip-index="${index}" ${item.done ? 'checked' : ''}>
+            <span>${esc(item.text)}</span>
+          </label>
+        `).join('')}
+      </div>
+      <form class="inline-form" data-trip-item-form="${esc(trip.id)}">
+        <input name="item" placeholder="Додати пункт у список речей">
+        <button class="secondary" type="submit">＋</button>
+      </form>
+      <button class="secondary" data-delete-trip="${esc(trip.id)}">Видалити подорож</button>
+    </article>
+  `).join('') || '<p class="muted">Тут з’являться твої майбутні подорожі 🌍</p>';
+
+  list.querySelectorAll('[data-trip-item-form]').forEach(form => {
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const trip = data.trips.find(t => t.id === form.dataset.tripItemForm);
+      const input = form.elements.item;
+      const text = input.value.trim();
+      if (!trip || !text) return;
+
+      trip.checklist = trip.checklist || [];
+      trip.checklist.push({ text, done: false });
+      await save();
+      renderTrips();
+    };
+  });
+
+  list.querySelectorAll('[data-trip-check]').forEach(input => {
+    input.onchange = async () => {
+      const trip = data.trips.find(t => t.id === input.dataset.tripCheck);
+      const item = trip?.checklist?.[Number(input.dataset.tripIndex)];
+      if (!item) return;
+
+      item.done = input.checked;
+      await save();
+    };
+  });
+
+  list.querySelectorAll('[data-delete-trip]').forEach(button => {
+    button.onclick = async () => {
+      if (!confirm('Видалити цю подорож?')) return;
+      data.trips = data.trips.filter(t => t.id !== button.dataset.deleteTrip);
+      await save();
+      renderTrips();
+    };
+  });
+}
+
+/* PHOTO MEMORIES GALLERY */
+
+function renderMemories() {
+  const list = $('#memories-list');
+  if (!list) return;
+
+  const photos = data.entries.flatMap(entry =>
+    (entry.photos || []).map(photo => ({
+      photo,
+      date: entry.date,
+      title: entry.title || 'Мій спогад',
+      mood: entry.mood || ''
+    }))
+  );
+
+  list.innerHTML = photos.map(item => `
+    <article class="card">
+      <img src="${esc(item.photo)}" alt="Фотоспогад"
+        style="width:100%;max-height:320px;object-fit:cover;border-radius:16px">
+      <strong>${esc(item.title)}</strong>
+      <p class="muted">${esc(item.date)} · ${esc(item.mood)}</p>
+    </article>
+  `).join('') || '<p class="muted">Фотографії з твоїх записів з’являться тут 📸</p>';
+}
+
+/* BACKUP AND RESTORE */
+
+bind('#export-data', 'click', async () => {
   try {
+    const vault = await get('vault');
+    const salt = await get('salt');
+
     const backup = {
-      format: 'MonJournalEncryptedBackup',
-      version: 1,
-      salt: await get('salt'),
-      vault: await encrypt(data)
+      app: 'Mon Journal',
+      version: 2,
+      salt,
+      vault
     };
 
-    download(
-      JSON.stringify(backup),
-      `mon-journal-backup-${today()}.json`,
-      'application/json'
-    );
+    const blob = new Blob([JSON.stringify(backup)], {
+      type: 'application/json'
+    });
 
-    alert('Зашифровану резервну копію створено 🤍');
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `mon-journal-backup-${today()}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
   } catch (error) {
     alert('Не вдалося створити резервну копію.');
   }
-};
+});
 
-/* BACKUP IMPORT */
-
-$('#import-file').onchange = async event => {
-  const file = event.target.files[0];
-
+bind('#import-file', 'change', async event => {
+  const file = event.target.files?.[0];
   if (!file) return;
 
   try {
     const backup = JSON.parse(await file.text());
-
-    if (
-      backup.format !== 'MonJournalEncryptedBackup' ||
-      backup.version !== 1 ||
-      !backup.salt ||
-      !backup.vault
-    ) {
-      throw new Error('Неправильний формат.');
+    if (!backup.salt || !backup.vault?.iv || !backup.vault?.cipher) {
+      throw new Error('Некоректна копія.');
     }
 
-    const pin = prompt('Введи PIN-код, яким було створено цю копію.');
-
-    if (pin === null || !/^\d{4}$/.test(pin)) {
-      throw new Error('Неправильний PIN.');
-    }
-
-    const restoredKey = await derive(
-      pin,
-      new Uint8Array(backup.salt)
-    );
-
-    const restoredData = normalizeData(
-      await decrypt(backup.vault, restoredKey)
-    );
-
-    if (!confirm(
-      'УВАГА! Поточні дані будуть замінені даними з резервної копії. Продовжити?'
-    )) {
+    if (!confirm('Відновлення замінить поточні дані на дані з копії. Продовжити?')) {
+      event.target.value = '';
       return;
     }
 
+    const pin = prompt('Введи PIN-код, яким було захищено цю резервну копію:');
+    if (!/^\d{4}$/.test(pin || '')) throw new Error('Некоректний PIN.');
+
+    const restoreKey = await derive(pin, new Uint8Array(backup.salt));
+    const restored = normalizeData(await decrypt(backup.vault, restoreKey));
+
     const oldKey = key;
+    key = restoreKey;
 
-    try {
-      key = restoredKey;
-      data = restoredData;
+    await put('salt', backup.salt);
+    await saveRestored(restored);
 
-      await put('salt', backup.salt);
-      await save();
-
-      render();
-
-      alert('Резервну копію успішно відновлено 🤍');
-    } catch (error) {
-      key = oldKey;
-      throw error;
-    }
-
+    data = restored;
+    alert('Резервну копію успішно відновлено 🤍');
+    render();
+    key = restoreKey;
   } catch (error) {
-    alert('Не вдалося відкрити копію. Перевір файл і PIN-код.');
+    console.error(error);
+    alert('Не вдалося відновити копію. Перевір файл і PIN-код.');
   } finally {
     event.target.value = '';
   }
-};
+});
 
-/* DOWNLOAD */
-
-function download(content, name, type) {
-  const blob = new Blob([content], { type });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-
-  link.href = url;
-  link.download = name;
-
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+async function saveRestored(restored) {
+  await put('vault', await encrypt(restored));
 }
 
 /* CHANGE PIN */
 
-$('#change-pin').onclick = async () => {
-  const oldPin = prompt('Введи поточний PIN-код.');
+bind('#change-pin', 'click', async () => {
+  const oldPin = prompt('Введи поточний PIN-код:');
+  if (!/^\d{4}$/.test(oldPin || '')) return;
 
-  if (oldPin === null) return;
-
-  if (!/^\d{4}$/.test(oldPin)) {
-    alert('PIN має складатися з 4 цифр.');
-    return;
-  }
+  const storedSalt = await get('salt');
+  const oldKey = await derive(oldPin, new Uint8Array(storedSalt));
+  const vault = await get('vault');
 
   try {
-    const vault = await get('vault');
-    const oldSalt = await get('salt');
-
-    const oldKey = await derive(
-      oldPin,
-      new Uint8Array(oldSalt)
-    );
-
-    const currentData = normalizeData(
-      await decrypt(vault, oldKey)
-    );
-
-    const nextPin = prompt('Введи новий PIN-код із 4 цифр.');
-
-    if (nextPin === null) return;
-
-    if (!/^\d{4}$/.test(nextPin)) {
-      alert('Новий PIN має складатися рівно з 4 цифр.');
-      return;
-    }
-
-    if (nextPin === oldPin) {
-      alert('Новий PIN має відрізнятися від старого.');
-      return;
-    }
-
-    const newSalt = crypto.getRandomValues(new Uint8Array(16));
-    const newKey = await derive(nextPin, newSalt);
-
-    const newVault = await encrypt(currentData, newKey);
-
-    await put('salt', Array.from(newSalt));
-    await put('vault', newVault);
-
-    key = newKey;
-    data = currentData;
-
-    alert('PIN-код успішно змінено 🤍');
-
-  } catch (error) {
-    alert('Не вдалося змінити PIN. Перевір старий код.');
+    await decrypt(vault, oldKey);
+  } catch {
+    return alert('Неправильний PIN-код.');
   }
-};
 
-/* PRINT */
+  const newPin = prompt('Введи новий PIN-код із 4 цифр:');
+  if (!/^\d{4}$/.test(newPin || '')) return alert('PIN має містити 4 цифри.');
 
-$('#print-pdf').onclick = () => {
-  window.print();
-};
+  const confirmPin = prompt('Повтори новий PIN-код:');
+  if (confirmPin !== newPin) return alert('PIN-коди не збігаються.');
 
-/* SERVICE WORKER */
+  const newSalt = crypto.getRandomValues(new Uint8Array(16));
+  key = await derive(newPin, newSalt);
 
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker
-      .register('./sw.js')
-      .catch(error => console.warn('Service worker:', error));
-  });
-}
+  await put('salt', Array.from(newSalt));
+  await save();
 
-/* START */
+  alert('PIN-код успішно змінено 🤍');
+});
+
+bind('#print-pdf', 'click', () => window.print());
+
+/* MAIN RENDER */
 
 function render() {
   renderEntries();
@@ -1267,12 +1334,15 @@ function render() {
   renderCalendar();
   renderStats();
   renderPages();
+  renderFinance();
+  renderTrips();
+  renderMemories();
   checkReminders();
 }
 
+/* START */
+
 boot().catch(error => {
   console.error(error);
-  showError(
-    'Не вдалося відкрити сховище. Перевір підключення та спробуй Safari.'
-  );
+  showError('Не вдалося відкрити сховище. Спробуй відкрити сайт у Safari.');
 });
