@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="uk">
 <head>
@@ -22,7 +23,6 @@
     .form-grid > label { min-width: 0; }
     .full-width { grid-column: 1 / -1; }
 
-    /* Усі вкладки видно без горизонтального прокручування */
     .tabs {
       display: grid;
       grid-template-columns: repeat(2,minmax(0,1fr));
@@ -48,6 +48,51 @@
     .card button { margin-top: 10px; }
     .inline-form input { min-width: 0; }
 
+    .gallery-card {
+      overflow: hidden;
+      padding: 12px;
+      border-radius: 20px;
+    }
+    .gallery-photo {
+      width: 100%;
+      height: 240px;
+      object-fit: cover;
+      border-radius: 16px;
+      cursor: zoom-in;
+      display: block;
+      margin-bottom: 12px;
+    }
+    .gallery-card input,
+    .gallery-card select {
+      width: 100%;
+      margin: 6px 0 12px;
+    }
+    #gallery-viewer {
+      width: min(94vw, 700px);
+      max-width: 94vw;
+      max-height: 90vh;
+      border: 0;
+      border-radius: 20px;
+      padding: 14px;
+      background: var(--paper);
+      color: var(--ink);
+    }
+    #gallery-viewer::backdrop {
+      background: rgba(30, 20, 15, .78);
+    }
+    #gallery-viewer img {
+      display: block;
+      width: 100%;
+      max-height: 75vh;
+      object-fit: contain;
+      border-radius: 12px;
+      margin-top: 12px;
+    }
+    #gallery-viewer button {
+      display: block;
+      margin-left: auto;
+    }
+
     @media (min-width: 600px) {
       .tabs { grid-template-columns: repeat(3,minmax(0,1fr)); }
     }
@@ -63,7 +108,6 @@
 <body>
   <main id="app">
 
-    <!-- ЕКРАН PIN-КОДУ -->
     <section id="lock" class="lock-screen">
       <div class="brand-mark">✿</div>
       <p class="eyebrow">YOUR PRIVATE SPACE</p>
@@ -87,9 +131,7 @@
       </p>
     </section>
 
-    <!-- ОСНОВНИЙ ЩОДЕННИК -->
     <section id="journal" hidden>
-
       <header class="topbar">
         <div>
           <p class="eyebrow">YOUR PRIVATE SPACE</p>
@@ -98,7 +140,6 @@
         <button id="lock-now" class="icon-btn" aria-label="Заблокувати">🔒</button>
       </header>
 
-      <!-- НАВІГАЦІЯ -->
       <nav class="tabs" aria-label="Розділи">
         <button data-tab="diary" class="active">Щоденник</button>
         <button data-tab="calendar">Календар</button>
@@ -112,13 +153,11 @@
         <button data-tab="memories">Галерея</button>
       </nav>
 
-      <!-- 1. ЩОДЕННИК -->
       <section id="tab-diary" class="panel">
         <h2>Мій щоденник 🤍</h2>
         <p class="muted section-intro">
           Зберігай думки, події та маленькі моменти свого життя.
         </p>
-
         <div class="date-row">
           <label>Дата
             <input id="entry-date" type="date">
@@ -134,28 +173,22 @@
             </select>
           </label>
         </div>
-
         <label for="entry-title">Назва дня</label>
         <input id="entry-title" maxlength="100"
           placeholder="Маленькі радощі сьогодні…">
-
         <label for="entry-text">Твій запис</label>
         <textarea id="entry-text" rows="8"
           placeholder="Пиши все, що на душі. Це твій простір…"></textarea>
-
         <label for="photo-input" class="file-label">＋ Додати фото до запису</label>
         <input id="photo-input" type="file" accept="image/*" multiple hidden>
         <div id="photo-preview" class="photo-grid"></div>
-
         <button id="save-entry" class="primary">Зберегти запис</button>
-
         <h2>Мої записи</h2>
         <div id="entries-list" class="stack">
           <p class="empty-state">Тут з’являтимуться твої записи 🌷</p>
         </div>
       </section>
 
-      <!-- 2. КАЛЕНДАР -->
       <section id="tab-calendar" class="panel" hidden>
         <h2>Мій календар 🗓️</h2>
         <div class="calendar-head">
@@ -163,14 +196,11 @@
           <h2 id="calendar-title">Календар</h2>
           <button id="calendar-next" class="secondary" aria-label="Наступний місяць">›</button>
         </div>
-
         <div class="calendar-week">
           <span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span>
           <span>Пт</span><span>Сб</span><span>Нд</span>
         </div>
-
         <div id="calendar-grid" class="calendar-grid"></div>
-
         <div class="card">
           <h3 id="calendar-day-title">Обери день</h3>
           <div id="calendar-day-entries" class="stack">
@@ -179,46 +209,35 @@
         </div>
       </section>
 
-      <!-- 3. СТАТИСТИКА -->
       <section id="tab-stats" class="panel" hidden>
         <h2>Моя статистика 🌷</h2>
         <p class="muted">Твій настрій і маленькі підсумки.</p>
         <div id="stats-summary" class="stats-summary"></div>
-
         <h3>Настрій у записах</h3>
         <div id="mood-stats" class="stack"></div>
-
         <h3>Останні 7 днів</h3>
         <div id="week-stats" class="week-stats"></div>
       </section>
 
-      <!-- 4. ЦІЛІ -->
       <section id="tab-goals" class="panel" hidden>
         <h2>Мої цілі 🎯</h2>
         <p class="muted">Великі зміни починаються з маленьких кроків.</p>
-
         <form id="goal-form" class="inline-form">
           <input id="goal-input" placeholder="Наприклад: відкладати 50 €"
             maxlength="120" required>
           <button class="primary" type="submit">＋</button>
         </form>
-
         <div id="goals-list" class="stack"></div>
       </section>
 
-      <!-- 5. ЗВИЧКИ -->
       <section id="tab-habits" class="panel" hidden>
         <h2>Мої звички 🌿</h2>
-        <p class="muted">
-          Позначай те, що вдалося зробити сьогодні.
-        </p>
+        <p class="muted">Позначай те, що вдалося зробити сьогодні.</p>
         <div id="habits-list" class="stack"></div>
       </section>
 
-      <!-- 6. МІЙ СВІТ -->
       <section id="tab-extras" class="panel" hidden>
         <h2>Мій світ ✨</h2>
-
         <article class="card">
           <h3>Щоденник вдячності</h3>
           <textarea id="gratitude-input" rows="3"
@@ -228,7 +247,6 @@
           </button>
           <div id="gratitude-list" class="stack"></div>
         </article>
-
         <article class="card">
           <h3>Мої мрії 💭</h3>
           <form id="wish-form" class="inline-form">
@@ -238,22 +256,17 @@
           </form>
           <div id="wishes-list" class="stack"></div>
         </article>
-
         <article class="card">
           <h3>Питання для себе</h3>
           <p id="prompt-text">Що сьогодні зробило мене щасливою?</p>
-          <button id="new-prompt" class="secondary">
-            Інше питання ↻
-          </button>
+          <button id="new-prompt" class="secondary">Інше питання ↻</button>
         </article>
-
         <article class="card">
           <h3>Мої нагадування ⏰</h3>
           <p class="muted">
             Нагадування з’являються в Mon Journal, коли ти відкриваєш
             щоденник. Це не фонові push-сповіщення.
           </p>
-
           <form id="reminder-form" class="stack">
             <input id="reminder-text" maxlength="120"
               placeholder="Про що нагадати?" required>
@@ -265,50 +278,31 @@
                 <input id="reminder-time" type="time" value="09:00" required>
               </label>
             </div>
-            <button class="secondary" type="submit">
-              ＋ Додати нагадування
-            </button>
+            <button class="secondary" type="submit">＋ Додати нагадування</button>
           </form>
           <div id="reminders-list" class="stack"></div>
         </article>
-
         <article class="card">
           <h3>Мої дані та безпека 🔐</h3>
           <p class="muted">
             Експорт створює зашифровану резервну копію.
             Зберігай її в надійному місці.
           </p>
-          <button id="export-data" class="secondary">
-            Експортувати резервну копію
-          </button>
-          <label class="file-label" for="import-file">
-            ＋ Відновити з резервної копії
-          </label>
-          <input id="import-file" type="file"
-            accept="application/json" hidden>
-          <button id="change-pin" class="secondary">
-            Змінити PIN-код
-          </button>
-          <button id="print-pdf" class="secondary">
-            Друкувати / зберегти PDF
-          </button>
+          <button id="export-data" class="secondary">Експортувати резервну копію</button>
+          <label class="file-label" for="import-file">＋ Відновити з резервної копії</label>
+          <input id="import-file" type="file" accept="application/json" hidden>
+          <button id="change-pin" class="secondary">Змінити PIN-код</button>
+          <button id="print-pdf" class="secondary">Друкувати / зберегти PDF</button>
         </article>
       </section>
 
-      <!-- 7. МОЇ СТОРІНКИ -->
       <section id="tab-pages" class="panel" hidden>
         <h2>Мої сторінки 📖</h2>
-        <p class="muted">
-          Створи власні розділи для всього, що важливо саме тобі.
-        </p>
-
+        <p class="muted">Створи власні розділи для всього, що важливо саме тобі.</p>
         <article class="card">
           <h3 id="page-form-title">Нова сторінка</h3>
-
           <label for="page-title">Назва сторінки</label>
-          <input id="page-title" maxlength="80"
-            placeholder="Наприклад: Мої плани">
-
+          <input id="page-title" maxlength="80" placeholder="Наприклад: Мої плани">
           <label for="page-icon">Обери іконку</label>
           <select id="page-icon">
             <option>🌷</option><option>🤍</option><option>✨</option>
@@ -317,30 +311,21 @@
             <option>🧘‍♀️</option><option>🏡</option><option>💌</option>
             <option>📸</option><option>☕</option>
           </select>
-
           <label for="page-body">Твій текст і нотатки</label>
           <textarea id="page-body" rows="7"
             placeholder="Записуй ідеї, плани, списки та все, що хочеш зберегти…"></textarea>
-
           <button id="save-page" class="primary">Зберегти сторінку</button>
-          <button id="cancel-page-edit" class="secondary" hidden>
-            Скасувати редагування
-          </button>
+          <button id="cancel-page-edit" class="secondary" hidden>Скасувати редагування</button>
         </article>
-
         <h3>Моя колекція сторінок</h3>
         <div id="pages-list" class="stack">
           <p class="muted">Тут з’являтимуться твої власні сторінки 🤍</p>
         </div>
       </section>
 
-      <!-- 8. ФІНАНСИ -->
       <section id="tab-finance" class="panel" hidden>
         <h2>Мої фінанси 💰</h2>
-        <p class="muted section-intro">
-          Контролюй доходи, витрати, бюджет і накопичення.
-        </p>
-
+        <p class="muted section-intro">Контролюй доходи, витрати, бюджет і накопичення.</p>
         <article class="card">
           <h3>Додати операцію</h3>
           <form id="transaction-form" class="stack">
@@ -349,13 +334,10 @@
               <option value="expense">Витрата</option>
               <option value="income">Дохід</option>
             </select>
-
             <div class="form-grid">
               <label>Сума (€)
-                <input id="transaction-amount" type="number"
-                  min="0.01" step="0.01" placeholder="0.00" required>
+                <input id="transaction-amount" type="number" min="0.01" step="0.01" placeholder="0.00" required>
               </label>
-
               <label>Категорія
                 <select id="transaction-category">
                   <option value="Їжа">Їжа</option>
@@ -370,59 +352,46 @@
                   <option value="Інше">Інше</option>
                 </select>
               </label>
-
               <label class="full-width">Дата
                 <input id="transaction-date" type="date" required>
               </label>
-
               <label class="full-width">Примітка
-                <input id="transaction-note" maxlength="120"
-                  placeholder="Наприклад: продукти на тиждень">
+                <input id="transaction-note" maxlength="120" placeholder="Наприклад: продукти на тиждень">
               </label>
             </div>
-
             <button class="primary" type="submit">＋ Додати операцію</button>
           </form>
         </article>
-
         <article class="card">
           <h3>Мій бюджет на місяць</h3>
           <form id="budget-form" class="stack">
             <label for="budget-amount">Місячний бюджет (€)</label>
-            <input id="budget-amount" type="number" min="0"
-              step="0.01" placeholder="Наприклад: 1000" required>
+            <input id="budget-amount" type="number" min="0" step="0.01" placeholder="Наприклад: 1000" required>
             <button class="secondary" type="submit">Зберегти бюджет</button>
           </form>
           <div id="budget-summary"></div>
         </article>
-
         <article class="card">
           <h3>Підсумок фінансів</h3>
           <div id="finance-summary" class="stats-summary"></div>
         </article>
-
         <article class="card">
           <h3>Мої накопичення 🐷</h3>
           <form id="savings-form" class="stack">
             <label for="savings-title">На що збираю?</label>
-            <input id="savings-title" maxlength="80"
-              placeholder="Наприклад: подорож до Італії" required>
-
+            <input id="savings-title" maxlength="80" placeholder="Наприклад: подорож до Італії" required>
             <div class="form-grid">
               <label>Ціль (€)
-                <input id="savings-target" type="number"
-                  min="0.01" step="0.01" placeholder="1000" required>
+                <input id="savings-target" type="number" min="0.01" step="0.01" placeholder="1000" required>
               </label>
               <label>Вже відкладено (€)
-                <input id="savings-current" type="number"
-                  min="0" step="0.01" value="0">
+                <input id="savings-current" type="number" min="0" step="0.01" value="0">
               </label>
             </div>
             <button class="primary" type="submit">＋ Додати ціль</button>
           </form>
           <div id="savings-list" class="stack"></div>
         </article>
-
         <article class="card">
           <h3>Історія операцій</h3>
           <div id="transactions-list" class="stack">
@@ -431,24 +400,16 @@
         </article>
       </section>
 
-      <!-- 9. ПОДОРОЖІ -->
       <section id="tab-travel" class="panel" hidden>
         <h2>Мої подорожі ✈️</h2>
-        <p class="muted section-intro">
-          Плануй майбутні поїздки та зберігай спогади про них.
-        </p>
-
+        <p class="muted section-intro">Плануй майбутні поїздки та зберігай спогади про них.</p>
         <article class="card">
           <h3>Запланувати подорож</h3>
           <form id="trip-form" class="stack">
             <label for="trip-title">Назва подорожі</label>
-            <input id="trip-title" maxlength="100"
-              placeholder="Моя маленька пригода" required>
-
+            <input id="trip-title" maxlength="100" placeholder="Моя маленька пригода" required>
             <label for="trip-destination">Куди їду?</label>
-            <input id="trip-destination" maxlength="120"
-              placeholder="Місто або країна" required>
-
+            <input id="trip-destination" maxlength="120" placeholder="Місто або країна" required>
             <div class="date-row">
               <label>Дата початку
                 <input id="trip-start" type="date">
@@ -457,15 +418,11 @@
                 <input id="trip-end" type="date">
               </label>
             </div>
-
             <label for="trip-notes">Нотатки та плани</label>
-            <textarea id="trip-notes" rows="5"
-              placeholder="Що хочу побачити? Що потрібно взяти?"></textarea>
-
+            <textarea id="trip-notes" rows="5" placeholder="Що хочу побачити? Що потрібно взяти?"></textarea>
             <button class="primary" type="submit">＋ Зберегти подорож</button>
           </form>
         </article>
-
         <article class="card">
           <h3>Мої подорожі 🧳</h3>
           <div id="trips-list" class="stack">
@@ -474,15 +431,39 @@
         </article>
       </section>
 
-      <!-- 10. ГАЛЕРЕЯ СПОГАДІВ -->
       <section id="tab-memories" class="panel" hidden>
-        <h2>Галерея спогадів 📸</h2>
+        <h2>Моя галерея 📸</h2>
         <p class="muted section-intro">
-          Усі фотографії, додані до записів щоденника, зібрані тут.
+          Улюблені моменти, зібрані в одному місці 🤍
         </p>
-        <div id="memories-list" class="photo-grid">
-          <p class="muted">Твої фотографії з’являться тут 🤍</p>
+        <article class="card">
+          <h3>Створити альбом 🌷</h3>
+          <form id="gallery-album-form" class="inline-form">
+            <input id="gallery-album-name" maxlength="40"
+              placeholder="Наприклад: Італія, Літо, Сім'я" required>
+            <button class="primary" type="submit">＋</button>
+          </form>
+        </article>
+        <div class="card">
+          <label for="gallery-filter">Показати альбом</label>
+          <select id="gallery-filter">
+            <option value="all">Усі фотографії</option>
+            <option value="none">Без альбому</option>
+          </select>
+          <label for="gallery-sort">Сортування</label>
+          <select id="gallery-sort">
+            <option value="newest">Спочатку нові</option>
+            <option value="oldest">Спочатку старі</option>
+          </select>
         </div>
+        <p id="gallery-count" class="muted"></p>
+        <div id="memories-list" class="photo-grid">
+          <p class="muted">Твої фотографії з'являться тут 🤍</p>
+        </div>
+        <dialog id="gallery-viewer">
+          <button id="gallery-viewer-close" class="secondary">Закрити ✕</button>
+          <img id="gallery-viewer-image" alt="Велике фото">
+        </dialog>
       </section>
 
       <footer>MON JOURNAL · MADE WITH LOVE 🤍</footer>
