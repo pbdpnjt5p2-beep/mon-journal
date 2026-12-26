@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f3eee6"><meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Mon Journal">
+  <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="styles.css"><title>Mon Journal</title>
+</head>
+<body>
+  <main id="app">
+    <section id="lock" class="lock-screen">
+      <div class="brand-mark">✿</div><p class="eyebrow">YOUR PRIVATE SPACE</p>
+      <h1>Mon Journal</h1><p id="lock-copy" class="muted">Твій маленький світ 🤍</p>
+      <form id="pin-form">
+        <label for="pin-input" id="pin-label">Створи PIN-код із 4 цифр</label>
+        <input id="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="••••" required>
+        <button class="primary" type="submit" id="pin-submit">Створити щоденник</button>
+        <p id="pin-error" class="error" aria-live="polite"></p>
+      </form>
+      <p class="tiny">Дані шифруються на цьому пристрої. Не забудь пароль: відновити його неможливо.</p>
+    </section>
+    <section id="journal" hidden>
+      <header class="topbar"><div><p class="eyebrow">YOUR PRIVATE SPACE</p><h1>Mon Journal <span>✿</span></h1></div><button id="lock-now" class="icon-btn" aria-label="Заблокувати">🔒</button></header>
+      <nav class="tabs" aria-label="Розділи">
+        <button data-tab="diary" class="active">Щоденник</button><button data-tab="goals">Цілі</button><button data-tab="habits">Звички</button><button data-tab="extras">Мій світ</button>
+      </nav>
+      <section id="tab-diary" class="panel">
+        <div class="date-row"><label>Дата <input id="entry-date" type="date"></label><label>Настрій <select id="entry-mood"><option>🥰 Щаслива</option><option>😊 Добре</option><option>😌 Спокійно</option><option>😔 Сумно</option><option>😴 Втомлена</option><option>😍 Натхненна</option></select></label></div>
+        <label for="entry-title">Назва дня</label><input id="entry-title" maxlength="100" placeholder="Маленькі радощі сьогодні…">
+        <label for="entry-text">Твій запис</label><textarea id="entry-text" rows="8" placeholder="Пиши все, що на душі. Це твій простір…"></textarea>
+        <label for="photo-input" class="file-label">＋ Додати фото до запису</label><input id="photo-input" type="file" accept="image/*" multiple hidden>
+        <div id="photo-preview" class="photo-grid"></div>
+        <button id="save-entry" class="primary">Зберегти запис</button>
+        <h2>Мої спогади</h2><div id="entries-list" class="stack"></div>
+      </section>
+      <section id="tab-goals" class="panel" hidden>
+        <h2>Мої цілі 🎯</h2><p class="muted">Великі зміни починаються з маленьких кроків.</p>
+        <form id="goal-form" class="inline-form"><input id="goal-input" placeholder="Наприклад: відкладати 50 €" maxlength="120" required><button class="primary">＋</button></form><div id="goals-list" class="stack"></div>
+      </section>
+      <section id="tab-habits" class="panel" hidden>
+        <h2>Мої звички 🌿</h2><p class="muted">Позначай те, що вдалося зробити сьогодні.</p><div id="habits-list" class="stack"></div>
+      </section>
+      <section id="tab-extras" class="panel" hidden>
+        <h2>Мій світ ✨</h2>
+        <article class="card"><h3>Щоденник вдячності</h3><textarea id="gratitude-input" rows="3" placeholder="Сьогодні я вдячна за…"></textarea><button id="add-gratitude" class="secondary">Зберегти вдячність</button><div id="gratitude-list" class="stack"></div></article>
+        <article class="card"><h3>Мої мрії</h3><form id="wish-form" class="inline-form"><input id="wish-input" placeholder="Про що ти мрієш?" maxlength="120" required><button class="primary">＋</button></form><div id="wishes-list" class="stack"></div></article>
+        <article class="card"><h3>Питання для себе</h3><p id="prompt-text">Що сьогодні зробило мене щасливою?</p><button id="new-prompt" class="secondary">Інше питання ↻</button></article>
+        <article class="card"><h3>Мої дані та безпека</h3><p class="muted">Експорт створює зашифровану резервну копію. Зберігай її в надійному місці.</p><button id="export-data" class="secondary">Експортувати резервну копію</button><label class="file-label" for="import-file">＋ Відновити з резервної копії</label><input id="import-file" type="file" accept="application/json" hidden><button id="change-pin" class="secondary">Змінити PIN-код</button><button id="print-pdf" class="secondary">Друкувати / зберегти PDF</button></article>
+      </section>
+      <footer>MON JOURNAL · MADE WITH LOVE 🤍</footer>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body></html>
