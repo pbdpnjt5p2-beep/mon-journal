@@ -475,3 +475,63 @@ button,.card,.item,.stat-box {
     scroll-behavior:auto!important;
   }
 }
+
+/* =================================
+   MON JOURNAL — GOLDEN FLOWERS
+   ================================= */
+
+body::before,
+body::after {
+  position: fixed;
+  top: 12%;
+  z-index: 0;
+  pointer-events: none;
+  white-space: pre-line;
+  color: #c5a477;
+  opacity: .48;
+  font-family: Georgia, serif;
+  font-size: 23px;
+  line-height: 2.5;
+  text-align: center;
+  text-shadow: 0 1px 5px #c5a47733;
+}
+
+body::before {
+  content: "❀\A  ✧\A ❁\A  ♧\A ✿\A  ✧\A ❀";
+  left: 2px;
+  transform: rotate(-9deg);
+}
+
+body::after {
+  content: "✿\A  ✧\A ❀\A  ♧\A ❁\A  ✧\A ✿";
+  right: 2px;
+  transform: rotate(9deg);
+}
+
+#app {
+  position: relative;
+  z-index: 1;
+}
+
+.topbar {
+  border: 1px solid #d8bd96;
+  box-shadow: 0 8px 30px #b08b611c;
+}
+
+.panel {
+  border: 1px solid #e4d1b5;
+}
+
+footer {
+  color: #b08b61;
+  letter-spacing: .22em;
+}
+
+@media (max-width: 600px) {
+  body::before,
+  body::after {
+    font-size: 15px;
+    opacity: .28;
+    line-height: 3;
+  }
+}
