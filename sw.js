@@ -1,4 +1,4 @@
-const CACHE='mon-journal-v5';
+const CACHE='mon-journal-v6';
 
 const ASSETS=[
   './',
