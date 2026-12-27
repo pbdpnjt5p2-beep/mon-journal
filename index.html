@@ -478,5 +478,342 @@
       });
     }
   </script>
+
+<script>
+(() => {
+  'use strict';
+
+  if (document.getElementById('tab-inner-strength')) return;
+
+  /* Додаємо нові дані, не змінюючи старі */
+  const innerStrengthOriginalNormalize = normalizeData;
+
+  normalizeData = function(obj = {}) {
+    const result = innerStrengthOriginalNormalize(obj);
+    const saved = obj.innerStrength || {};
+
+    result.innerStrength = {
+      records: Array.isArray(saved.records) ? saved.records : [],
+      completedTasks: saved.completedTasks || {}
+    };
+
+    return result;
+  };
+
+  const nav = document.querySelector('.tabs');
+  if (!nav) return;
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset.tab = 'inner-strength';
+  button.textContent = 'Моя внутрішня сила 🌷';
+  nav.appendChild(button);
+
+  const section = document.createElement('section');
+  section.id = 'tab-inner-strength';
+  section.className = 'panel';
+  section.hidden = true;
+
+  section.innerHTML = `
+    <style>
+      #tab-inner-strength .strength-hero {
+        background: linear-gradient(135deg,#f8e9e9,#f8f0e8);
+        border-radius:20px;
+        padding:22px;
+        margin-bottom:18px;
+        color:#624e50;
+      }
+      #tab-inner-strength .strength-card {
+        background:var(--card,#fff);
+        border:1px solid var(--border,#eadede);
+        border-radius:18px;
+        padding:18px;
+        margin:14px 0;
+      }
+      #tab-inner-strength textarea,
+      #tab-inner-strength input,
+      #tab-inner-strength select {
+        width:100%;
+        box-sizing:border-box;
+        margin:8px 0 14px;
+      }
+      #tab-inner-strength .strength-soft {
+        color:#92777b;
+        font-size:.92em;
+      }
+      #tab-inner-strength .strength-record {
+        border-top:1px solid var(--border,#eadede);
+        padding:12px 0;
+        overflow-wrap:anywhere;
+      }
+      #tab-inner-strength button {
+        cursor:pointer;
+      }
+    </style>
+
+    <div class="strength-hero">
+      <p>ТВІЙ ПРОСТІР ТУРБОТИ 🤍</p>
+      <h2>Моя внутрішня сила</h2>
+      <p>Тут не потрібно бути ідеальною.
+      Тут можна бути собою, відпочити й почати з маленького кроку.</p>
+    </div>
+
+    <article class="strength-card">
+      <h3>🌙 Підтримка після важкого дня</h3>
+      <p class="strength-soft">
+        Зупинись на хвилинку. Ти вже багато зробила сьогодні.
+      </p>
+      <label>Що сьогодні було найважчим?</label>
+      <textarea id="strength-difficult" rows="3"
+        placeholder="Можеш написати все, що на душі..."></textarea>
+
+      <label>Що я зараз відчуваю?</label>
+      <textarea id="strength-feelings" rows="2"
+        placeholder="Сум, втому, тривогу, радість..."></textarea>
+
+      <label>Чого мені зараз найбільше хочеться?</label>
+      <textarea id="strength-need" rows="2"
+        placeholder="Спокою, обіймів, відпочинку..."></textarea>
+
+      <button type="button" id="strength-evening">
+        Зберегти мої думки 🤍
+      </button>
+    </article>
+
+    <article class="strength-card">
+      <h3>🌷 Маленьке завдання дня</h3>
+      <p id="strength-task-text">
+        Зроби сьогодні одну маленьку добру річ для себе.
+      </p>
+      <button type="button" id="strength-task-next">
+        Інше завдання
+      </button>
+      <button type="button" id="strength-task-done">
+        Я виконала 🤍
+      </button>
+      <p id="strength-task-status" class="strength-soft"></p>
+    </article>
+
+    <article class="strength-card">
+      <h3>🦋 Психологічна вправа</h3>
+      <p><b>Повернення в теперішній момент</b></p>
+      <p>Назви подумки або запиши:</p>
+      <ul>
+        <li>5 речей, які бачиш.</li>
+        <li>4 речі, яких можеш торкнутися.</li>
+        <li>3 звуки, які чуєш.</li>
+        <li>2 запахи, які відчуваєш.</li>
+        <li>1 річ, за яку вдячна собі.</li>
+      </ul>
+      <p class="strength-soft">
+        Не поспішай. Якщо вправа неприємна, можеш її пропустити.
+      </p>
+    </article>
+
+    <article class="strength-card">
+      <h3>💗 Самооцінка та любов до себе</h3>
+      <label>Три речі, за які я сьогодні можу себе похвалити</label>
+      <textarea id="strength-proud" rows="3"
+        placeholder="Навіть якщо це зовсім маленькі речі..."></textarea>
+      <button type="button" id="strength-proud-save">
+        Зберегти 🤍
+      </button>
+    </article>
+
+    <article class="strength-card">
+      <h3>✨ Мій мотиваційний план</h3>
+      <label>Чого я хочу досягти?</label>
+      <input id="strength-goal" placeholder="Моя маленька або велика ціль">
+
+      <label>Який перший крок я можу зробити?</label>
+      <textarea id="strength-step" rows="3"
+        placeholder="Один реальний крок..."></textarea>
+
+      <button type="button" id="strength-plan-save">
+        Зберегти мій план
+      </button>
+    </article>
+
+    <article class="strength-card">
+      <h3>🌿 Розбір проблем і тривог</h3>
+      <label>Що мене турбує?</label>
+      <textarea id="strength-problem" rows="3"
+        placeholder="Опиши ситуацію своїми словами..."></textarea>
+
+      <label>Що в цій ситуації залежить від мене?</label>
+      <textarea id="strength-control" rows="2"
+        placeholder="Мої можливі дії..."></textarea>
+
+      <label>Який найменший крок я можу зробити?</label>
+      <textarea id="strength-solution" rows="2"
+        placeholder="Почну з..."></textarea>
+
+      <button type="button" id="strength-problem-save">
+        Зберегти розбір 🤍
+      </button>
+    </article>
+
+    <article class="strength-card">
+      <h3>📖 Мої записи та маленькі перемоги</h3>
+      <div id="strength-records">
+        <p class="strength-soft">Тут з'являтимуться твої збережені думки та плани.</p>
+      </div>
+    </article>
+  `;
+
+  document.querySelector('#journal').appendChild(section);
+
+  const tasks = [
+    'Виділи 10 хвилин тільки для себе.',
+    'Зроби маленьку прогулянку без поспіху.',
+    'Напиши собі три добрі слова.',
+    'Послухай улюблену музику й відпочинь.',
+    'Зроби те, що давно відкладала, але лише 5 хвилин.',
+    'Дозволь собі сьогодні не бути ідеальною.',
+    'Зателефонуй людині, з якою тобі тепло.',
+    'Приготуй собі щось смачне.',
+    'Запиши одну мрію та маленький крок до неї.',
+    'Відпочинь без почуття провини.'
+  ];
+
+  let currentTask = 0;
+
+  function getStrengthData() {
+    if (!data.innerStrength) {
+      data.innerStrength = { records: [], completedTasks: {} };
+    }
+    return data.innerStrength;
+  }
+
+  function field(id) {
+    return document.getElementById(id).value.trim();
+  }
+
+  async function addRecord(type, title, content) {
+    const saved = getStrengthData();
+
+    saved.records.unshift({
+      id: uid(),
+      type,
+      title,
+      content,
+      date: today()
+    });
+
+    try {
+      await save();
+      renderRecords();
+      alert('Збережено 🤍');
+    } catch (error) {
+      console.error(error);
+      alert('Не вдалося зберегти. Перевір, чи відкритий щоденник.');
+    }
+  }
+
+  function renderRecords() {
+    const el = document.getElementById('strength-records');
+    const records = getStrengthData().records;
+
+    if (!records.length) {
+      el.innerHTML = '<p class="strength-soft">Тут поки немає записів. Це твій простір, і ти можеш почати будь-коли 🤍</p>';
+      return;
+    }
+
+    el.innerHTML = records.map(record => `
+      <div class="strength-record">
+        <b>${esc(record.title)}</b>
+        <p class="strength-soft">${esc(record.date)}</p>
+        <p>${esc(record.content).replace(/\n/g, '<br>')}</p>
+      </div>
+    `).join('');
+  }
+
+  button.addEventListener('click', () => {
+    document.querySelectorAll('[id^="tab-"]').forEach(item => {
+      item.hidden = item !== section;
+    });
+    document.querySelectorAll('[data-tab]').forEach(item => {
+      item.classList.toggle('active', item === button);
+    });
+    renderRecords();
+  });
+
+  nav.addEventListener('click', event => {
+    const other = event.target.closest('[data-tab]');
+    if (other && other !== button) button.classList.remove('active');
+  });
+
+  document.getElementById('strength-evening').addEventListener('click', () => {
+    const content = [
+      'Що було найважчим: ' + field('strength-difficult'),
+      'Мої почуття: ' + field('strength-feelings'),
+      'Що мені потрібно: ' + field('strength-need')
+    ].join('\n\n');
+
+    if (!content.replace(/[^:]*:\s*/g, '').trim()) {
+      alert('Напиши хоча б кілька слів про свій день 🤍');
+      return;
+    }
+
+    addRecord('evening', 'Мій вечірній запис', content);
+  });
+
+  document.getElementById('strength-proud-save').addEventListener('click', () => {
+    const content = field('strength-proud');
+    if (!content) return alert('Напиши хоча б одну річ, за яку себе похвалиш 🤍');
+    addRecord('self-esteem', 'Мої маленькі перемоги', content);
+  });
+
+  document.getElementById('strength-plan-save').addEventListener('click', () => {
+    const goal = field('strength-goal');
+    const step = field('strength-step');
+    if (!goal || !step) return alert('Заповни ціль і перший крок 🤍');
+    addRecord('plan', 'Мій мотиваційний план: ' + goal, step);
+  });
+
+  document.getElementById('strength-problem-save').addEventListener('click', () => {
+    const problem = field('strength-problem');
+    const control = field('strength-control');
+    const solution = field('strength-solution');
+    if (!problem) return alert('Опиши, що тебе турбує 🤍');
+    addRecord(
+      'problem',
+      'Розбір ситуації',
+      'Що турбує: ' + problem +
+      '\n\nЩо залежить від мене: ' + control +
+      '\n\nМій маленький крок: ' + solution
+    );
+  });
+
+  document.getElementById('strength-task-next').addEventListener('click', () => {
+    currentTask = (currentTask + 1) % tasks.length;
+    document.getElementById('strength-task-text').textContent = tasks[currentTask];
+  });
+
+  document.getElementById('strength-task-done').addEventListener('click', async () => {
+    const saved = getStrengthData();
+    saved.completedTasks[today()] = tasks[currentTask];
+
+    try {
+      await save();
+      document.getElementById('strength-task-status').textContent =
+        'Сьогодні ти зробила щось добре для себе. Пишайся собою! 🤍';
+    } catch (error) {
+      alert('Не вдалося зберегти завдання.');
+    }
+  });
+
+  const previousTask = getStrengthData().completedTasks[today()];
+  if (previousTask) {
+    document.getElementById('strength-task-text').textContent = previousTask;
+    document.getElementById('strength-task-status').textContent =
+      'Ти вже виконала своє завдання сьогодні. Молодець! 🤍';
+  }
+
+  renderRecords();
+})();
+</script>
+</body>
+</html>
 </body>
 </html>
