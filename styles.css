@@ -535,3 +535,71 @@ footer {
     line-height: 3;
   }
 }
+
+/* GOLDEN FLOWERS — BIGGER DECORATION */
+
+body::before,
+body::after {
+  font-size: 43px !important;
+  line-height: 2.15 !important;
+  opacity: .68 !important;
+  width: 65px;
+  top: 8%;
+  bottom: 8%;
+  display: block;
+  color: #bd965b;
+  text-shadow: 0 2px 9px #bd965b44;
+}
+
+body::before {
+  left: 5px !important;
+  transform: rotate(-12deg) scale(1.05);
+}
+
+body::after {
+  right: 5px !important;
+  transform: rotate(12deg) scale(1.05);
+}
+
+@media (max-width: 600px) {
+  body::before,
+  body::after {
+    font-size: 30px !important;
+    opacity: .52 !important;
+    width: 42px;
+  }
+}
+
+/* GOLDEN FLOWERS — BIGGER DECORATION */
+
+body::before,
+body::after {
+  font-size: 43px !important;
+  line-height: 2.15 !important;
+  opacity: .68 !important;
+  width: 65px;
+  top: 8%;
+  bottom: 8%;
+  display: block;
+  color: #bd965b;
+  text-shadow: 0 2px 9px #bd965b44;
+}
+
+body::before {
+  left: 5px !important;
+  transform: rotate(-12deg) scale(1.05);
+}
+
+body::after {
+  right: 5px !important;
+  transform: rotate(12deg) scale(1.05);
+}
+
+@media (max-width: 600px) {
+  body::before,
+  body::after {
+    font-size: 30px !important;
+    opacity: .52 !important;
+    width: 42px;
+  }
+}
